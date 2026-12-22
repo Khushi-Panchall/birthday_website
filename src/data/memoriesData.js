@@ -12,7 +12,7 @@ export const memoriesSection = {
 }
 
 /**
- * Scrapbook collage positions (desktop). Inspired by a balanced left–center–right fan.
+ * Scrapbook collage positions (desktop). Balanced fan — kept inside the cream board.
  * aspect: portrait (4/5) | landscape (5/4) | portrait-lg (taller centerpieces)
  */
 export const polaroidLayouts = [
@@ -21,42 +21,42 @@ export const polaroidLayouts = [
     aspect: 'portrait',
     zIndex: 4,
     className:
-      'md:absolute md:left-[2%] md:top-[5%] w-[46%] max-w-[200px] md:w-[23%] md:max-w-none',
+      'w-full max-w-[168px] justify-self-center sm:max-w-[190px] md:absolute md:left-[2%] md:top-[10%] md:w-[19%] md:max-w-[200px]',
   },
   {
     rotate: -6,
     aspect: 'landscape',
     zIndex: 6,
     className:
-      'md:absolute md:left-[4%] md:bottom-[6%] w-[52%] max-w-[240px] md:w-[28%] md:max-w-none',
+      'w-full max-w-[188px] justify-self-center sm:max-w-[210px] md:absolute md:left-[4%] md:bottom-[14%] md:w-[23%] md:max-w-[228px]',
   },
   {
     rotate: 3,
     aspect: 'landscape',
     zIndex: 2,
     className:
-      'md:absolute md:left-[30%] md:top-[44%] w-[48%] max-w-[220px] md:w-[26%] md:max-w-none',
+      'col-span-2 mx-auto w-full max-w-[220px] sm:max-w-[240px] md:absolute md:bottom-[20%] md:left-[27%] md:col-span-1 md:mx-0 md:w-[21%] md:max-w-[215px]',
   },
   {
     rotate: -5,
     aspect: 'portrait',
     zIndex: 5,
     className:
-      'md:absolute md:left-[34%] md:top-[6%] w-[44%] max-w-[190px] md:w-[21%] md:max-w-none',
+      'w-full max-w-[160px] justify-self-center sm:max-w-[182px] md:absolute md:left-[31%] md:top-[12%] md:w-[18%] md:max-w-[188px]',
   },
   {
     rotate: -8,
     aspect: 'portrait-lg',
     zIndex: 7,
     className:
-      'md:absolute md:right-[16%] md:top-[8%] w-[50%] max-w-[240px] md:w-[27%] md:max-w-none',
+      'w-full max-w-[180px] justify-self-center sm:max-w-[205px] md:absolute md:right-[15%] md:top-[8%] md:w-[22%] md:max-w-[220px]',
   },
   {
     rotate: 6,
     aspect: 'portrait',
     zIndex: 8,
     className:
-      'md:absolute md:right-[2%] md:bottom-[5%] w-[46%] max-w-[200px] md:w-[23%] md:max-w-none',
+      'w-full max-w-[168px] justify-self-center sm:max-w-[190px] md:absolute md:right-[3%] md:bottom-[12%] md:w-[19%] md:max-w-[200px]',
   },
 ]
 

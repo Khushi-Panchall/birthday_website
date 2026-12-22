@@ -1,6 +1,7 @@
 import { motion } from 'framer-motion'
 import { Gift } from 'lucide-react'
 import { personalGiftMessage } from '../data/birthdayData'
+import JourneyContinue from './JourneyContinue'
 
 export default function BirthdayGiftMessage() {
   return (
@@ -58,6 +59,8 @@ export default function BirthdayGiftMessage() {
             </motion.p>
           ))}
         </div>
+
+        <JourneyContinue sectionId="gift-message" label="Continue to Final Surprise" />
       </motion.div>
     </section>
   )

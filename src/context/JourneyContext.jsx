@@ -1,0 +1,291 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
+import {
+  JOURNEY_LAST_STEP,
+  journeySteps,
+  lastSectionForStep,
+  navIdToPrimarySection,
+  nextSectionAfter,
+  orderedSections,
+  sectionToStep,
+  stepToNavId,
+} from '../journey/journeyConfig'
+
+const JourneyContext = createContext(null)
+
+function scrollToId(sectionId, behavior = 'smooth') {
+  const run = () => {
+    const el = document.getElementById(sectionId)
+    if (el) el.scrollIntoView({ behavior, block: 'start' })
+  }
+  if (behavior === 'smooth') {
+    requestAnimationFrame(() => requestAnimationFrame(run))
+  } else {
+    run()
+  }
+}
+
+function getMaxScrollY(maxUnlockedStep) {
+  const lastId = lastSectionForStep(maxUnlockedStep)
+  const el = document.getElementById(lastId)
+  if (!el) return 0
+  const bottom = el.getBoundingClientRect().bottom + window.scrollY
+  const pad = 8
+  return Math.max(0, bottom - window.innerHeight + pad)
+}
+
+export function JourneyProvider({ children }) {
+  const [maxUnlockedStep, setMaxUnlockedStep] = useState(0)
+  const [currentStep, setCurrentStep] = useState(0)
+  const maxUnlockedRef = useRef(0)
+  const pendingScrollRef = useRef(null)
+  maxUnlockedRef.current = maxUnlockedStep
+
+  const isSectionUnlocked = useCallback(
+    (sectionId) => sectionToStep(sectionId) <= maxUnlockedStep,
+    [maxUnlockedStep],
+  )
+
+  const isNavUnlocked = useCallback(
+    (navId) => {
+      const step = journeySteps.find((s) => s.navId === navId)?.step ?? 0
+      return step <= maxUnlockedStep
+    },
+    [maxUnlockedStep],
+  )
+
+  const goToSection = useCallback(
+    (sectionId, { behavior = 'smooth', updateHash = true } = {}) => {
+      const step = sectionToStep(sectionId)
+      if (step > maxUnlockedRef.current) return false
+      setCurrentStep(step)
+      scrollToId(sectionId, behavior)
+      if (updateHash) {
+        const hashId = stepToNavId(step)
+        if (window.location.hash !== `#${hashId}`) {
+          window.history.pushState({ journeyStep: step }, '', `#${hashId}`)
+        }
+      }
+      return true
+    },
+    [],
+  )
+
+  const navigateToNav = useCallback(
+    (navId) => {
+      if (!isNavUnlocked(navId)) return false
+      const target = navIdToPrimarySection(navId)
+      return goToSection(target)
+    },
+    [goToSection, isNavUnlocked],
+  )
+
+  const unlockStep = useCallback((step) => {
+    setMaxUnlockedStep((prev) => Math.min(JOURNEY_LAST_STEP, Math.max(prev, step)))
+  }, [])
+
+  const celebrate = useCallback(() => {
+    pendingScrollRef.current = 'surprise'
+    unlockStep(1)
+    setCurrentStep(1)
+    window.history.pushState({ journeyStep: 1 }, '', '#surprise')
+  }, [unlockStep])
+
+  const advanceFromSection = useCallback(
+    (sectionId) => {
+      const nextId = nextSectionAfter(sectionId)
+      if (!nextId) return
+      const nextStep = sectionToStep(nextId)
+      pendingScrollRef.current = nextId
+      unlockStep(nextStep)
+      setCurrentStep(nextStep)
+      window.history.pushState({ journeyStep: nextStep }, '', `#${stepToNavId(nextStep)}`)
+    },
+    [unlockStep],
+  )
+
+  useEffect(() => {
+    const target = pendingScrollRef.current
+    if (!target) return undefined
+
+    const tryScroll = () => {
+      const el = document.getElementById(target)
+      if (el) {
+        pendingScrollRef.current = null
+        scrollToId(target)
+        return true
+      }
+      return false
+    }
+    if (tryScroll()) return undefined
+    const id = window.setInterval(() => {
+      if (tryScroll()) window.clearInterval(id)
+    }, 32)
+    const timeout = window.setTimeout(() => window.clearInterval(id), 2000)
+    return () => {
+      window.clearInterval(id)
+      window.clearTimeout(timeout)
+    }
+  }, [maxUnlockedStep])
+
+  useEffect(() => {
+    if (maxUnlockedStep === 0) {
+      window.scrollTo(0, 0)
+      if (window.location.hash && window.location.hash !== '#home') {
+        window.history.replaceState({ journeyStep: 0 }, '', '#home')
+      }
+    }
+  }, [maxUnlockedStep])
+
+  useEffect(() => {
+    const lockHome = () => maxUnlockedRef.current === 0
+
+    const onWheel = (e) => {
+      if (lockHome()) {
+        e.preventDefault()
+        return
+      }
+      const maxY = getMaxScrollY(maxUnlockedRef.current)
+      if (window.scrollY >= maxY - 2 && e.deltaY > 0) e.preventDefault()
+    }
+
+    const onTouchMove = (e) => {
+      if (lockHome()) e.preventDefault()
+    }
+
+    const onKeyDown = (e) => {
+      const keysDown = ['ArrowDown', 'PageDown', ' ']
+      if (!keysDown.includes(e.key)) return
+      if (lockHome()) {
+        e.preventDefault()
+        return
+      }
+      const maxY = getMaxScrollY(maxUnlockedRef.current)
+      if (window.scrollY >= maxY - 4) e.preventDefault()
+    }
+
+    const clamp = () => {
+      if (maxUnlockedRef.current === 0) {
+        if (window.scrollY !== 0) window.scrollTo(0, 0)
+        return
+      }
+      const maxY = getMaxScrollY(maxUnlockedRef.current)
+      if (window.scrollY > maxY) window.scrollTo({ top: maxY, behavior: 'auto' })
+    }
+
+    window.addEventListener('wheel', onWheel, { passive: false })
+    window.addEventListener('touchmove', onTouchMove, { passive: false })
+    window.addEventListener('keydown', onKeyDown)
+    window.addEventListener('scroll', clamp, { passive: true })
+
+    if (maxUnlockedStep === 0) {
+      document.documentElement.style.overflow = 'hidden'
+      document.body.style.overflow = 'hidden'
+    } else {
+      document.documentElement.style.overflow = ''
+      document.body.style.overflow = ''
+    }
+
+    clamp()
+
+    return () => {
+      window.removeEventListener('wheel', onWheel)
+      window.removeEventListener('touchmove', onTouchMove)
+      window.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('scroll', clamp)
+      document.documentElement.style.overflow = ''
+      document.body.style.overflow = ''
+    }
+  }, [maxUnlockedStep])
+
+  useEffect(() => {
+    const syncFromScroll = () => {
+      const offset = 140
+      let activeSection = orderedSections[0]
+      for (const id of orderedSections) {
+        if (!isSectionUnlocked(id)) break
+        const el = document.getElementById(id)
+        if (el && el.getBoundingClientRect().top <= offset) activeSection = id
+      }
+      setCurrentStep(sectionToStep(activeSection))
+    }
+
+    window.addEventListener('scroll', syncFromScroll, { passive: true })
+    syncFromScroll()
+    return () => window.removeEventListener('scroll', syncFromScroll)
+  }, [isSectionUnlocked, maxUnlockedStep])
+
+  useEffect(() => {
+    const onPop = () => {
+      const hash = window.location.hash.replace('#', '')
+      if (!hash) {
+        goToSection('home', { behavior: 'auto', updateHash: false })
+        return
+      }
+      const step =
+        journeySteps.find((s) => s.navId === hash)?.step ?? sectionToStep(hash)
+      if (step <= maxUnlockedRef.current) {
+        const target = navIdToPrimarySection(hash) || hash
+        goToSection(target, { behavior: 'auto', updateHash: false })
+      } else {
+        window.history.replaceState(
+          { journeyStep: maxUnlockedRef.current },
+          '',
+          `#${stepToNavId(maxUnlockedRef.current)}`,
+        )
+        goToSection(lastSectionForStep(maxUnlockedRef.current), {
+          behavior: 'auto',
+          updateHash: false,
+        })
+      }
+    }
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  }, [goToSection])
+
+  useEffect(() => {
+    const hash = window.location.hash.replace('#', '')
+    if (hash && hash !== 'home') {
+      window.history.replaceState({ journeyStep: 0 }, '', '#home')
+    }
+    window.scrollTo(0, 0)
+  }, [])
+
+  const value = useMemo(
+    () => ({
+      maxUnlockedStep,
+      currentStep,
+      isSectionUnlocked,
+      isNavUnlocked,
+      celebrate,
+      advanceFromSection,
+      navigateToNav,
+      goToSection,
+    }),
+    [
+      maxUnlockedStep,
+      currentStep,
+      isSectionUnlocked,
+      isNavUnlocked,
+      celebrate,
+      advanceFromSection,
+      navigateToNav,
+      goToSection,
+    ],
+  )
+
+  return <JourneyContext.Provider value={value}>{children}</JourneyContext.Provider>
+}
+
+export function useJourney() {
+  const ctx = useContext(JourneyContext)
+  if (!ctx) throw new Error('useJourney must be used within JourneyProvider')
+  return ctx
+}

@@ -1,12 +1,10 @@
 import { motion } from 'framer-motion'
-import { ChevronDown } from 'lucide-react'
 import { siteConfig } from '../data/birthdayData'
+import { useJourney } from '../context/JourneyContext'
 import ParticleBackground from './ParticleBackground'
 
 export default function Hero() {
-  const scrollToSurprise = () => {
-    document.getElementById('surprise')?.scrollIntoView({ behavior: 'smooth' })
-  }
+  const { celebrate } = useJourney()
 
   return (
     <section
@@ -47,23 +45,13 @@ export default function Hero() {
         <motion.button
           type="button"
           className="btn-premium mt-4"
-          onClick={scrollToSurprise}
+          onClick={celebrate}
           whileHover={{ scale: 1.02 }}
           whileTap={{ scale: 0.98 }}
         >
           Let&apos;s Celebrate
         </motion.button>
       </motion.div>
-
-      <button
-        type="button"
-        onClick={scrollToSurprise}
-        className="scroll-indicator relative z-10 mt-12 flex flex-col items-center gap-1 text-text-secondary"
-        aria-label="Scroll to surprise"
-      >
-        <span className="text-[10px] tracking-[0.3em] uppercase">Scroll</span>
-        <ChevronDown className="text-gold" size={24} />
-      </button>
     </section>
   )
 }

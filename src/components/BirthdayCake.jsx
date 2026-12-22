@@ -1,6 +1,7 @@
 import { motion, AnimatePresence } from 'framer-motion'
 import { useEffect, useState } from 'react'
 import { fireGoldConfetti } from '../utils/confetti'
+import JourneyContinue from './JourneyContinue'
 
 function Candle({ lit, index }) {
   return (
@@ -156,6 +157,7 @@ export default function BirthdayCake({ resetKey }) {
               <button type="button" className="btn-outline-gold mt-4" onClick={reset}>
                 Light Candles Again
               </button>
+              <JourneyContinue sectionId="cake" className="mt-8" />
             </motion.div>
           )}
         </AnimatePresence>

@@ -2,6 +2,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { useEffect, useState } from 'react'
 import { giftRevealMessage } from '../data/birthdayData'
 import { fireGoldBurst } from '../utils/confetti'
+import JourneyContinue from './JourneyContinue'
 
 export default function GiftSurprise({ resetKey }) {
   const [opened, setOpened] = useState(false)
@@ -123,6 +124,8 @@ export default function GiftSurprise({ resetKey }) {
             </motion.div>
           )}
         </AnimatePresence>
+
+        <JourneyContinue sectionId="surprise" visible={opened} />
       </motion.div>
     </section>
   )

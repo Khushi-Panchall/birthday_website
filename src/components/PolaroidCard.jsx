@@ -16,7 +16,7 @@ export default function PolaroidCard({ memory, layout, index, onOpen }) {
     <motion.button
       type="button"
       onClick={() => onOpen(index)}
-      className={`group mx-auto block shrink-0 cursor-pointer text-left transition-shadow hover:!z-[30] md:mx-0 ${layout?.className ?? ''}`}
+      className={`group mx-auto block w-full max-w-full shrink-0 cursor-pointer text-left transition-shadow hover:!z-[30] md:mx-0 md:w-auto ${layout?.className ?? ''}`}
       style={{ rotate: `${rotate}deg`, ...zStyle }}
       whileHover={{ scale: 1.04 }}
       whileTap={{ scale: 0.98 }}

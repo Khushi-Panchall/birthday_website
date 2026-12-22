@@ -1,6 +1,7 @@
 import { motion, useInView } from 'framer-motion'
 import { useRef } from 'react'
 import { birthdayMessage } from '../data/birthdayData'
+import JourneyContinue from './JourneyContinue'
 
 const sentences = birthdayMessage.paragraphs
 
@@ -200,6 +201,8 @@ export default function BirthdayMessage() {
             </p>
           </motion.div>
         </motion.article>
+
+        <JourneyContinue sectionId="wishes" className="pb-4" />
       </div>
     </section>
   )
