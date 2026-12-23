@@ -7,7 +7,6 @@ import {
   pausePlayback,
   resumeFromUserGesture,
   useYouTubePlayer,
-  YOUTUBE_MOUNT_ID,
 } from '../hooks/useYouTubePlayer'
 import { isMobileBrowser } from '../utils/device'
 
@@ -70,10 +69,10 @@ export default function MusicPlayer({ showFloatingControls = true }) {
     if (!ready) return
     if (getIsMusicPlaying()) {
       pausePlayback()
-      return
+    } else {
+      resumeFromUserGesture()
+      setMuted(false)
     }
-    resumeFromUserGesture()
-    setMuted(false)
   }
 
   /** Mobile: start/resume inside the touch gesture (never on pause). */
@@ -106,14 +105,6 @@ export default function MusicPlayer({ showFloatingControls = true }) {
 
   return (
     <>
-      <div
-        className="yt-player-mount pointer-events-none fixed bottom-0 left-0 z-0 overflow-hidden"
-        aria-hidden
-        allow="autoplay; encrypted-media; picture-in-picture"
-      >
-        <div id={YOUTUBE_MOUNT_ID} title="YouTube background player" />
-      </div>
-
       {showFloatingControls && (
         <motion.div
           className="music-floating-controls fixed z-50 flex flex-col items-end gap-2"
@@ -121,7 +112,7 @@ export default function MusicPlayer({ showFloatingControls = true }) {
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.6 }}
         >
-          {ready && playing && !loading && !embedFailed && (
+          {ready && playing && audible && !loading && !embedFailed && (
             <motion.div
               initial={{ opacity: 0, x: 8 }}
               animate={{ opacity: 1, x: 0 }}
@@ -129,7 +120,7 @@ export default function MusicPlayer({ showFloatingControls = true }) {
             >
               <SoundWaves />
               <span className="text-[10px] font-semibold tracking-wider text-gold uppercase">
-                {audible ? 'Now playing 🎵' : 'Tap anywhere for sound 🎵'}
+                Now playing 🎵
               </span>
             </motion.div>
           )}

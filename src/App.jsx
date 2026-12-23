@@ -15,7 +15,8 @@ import Preloader from './components/Preloader'
 import { JourneyProvider, useJourney } from './context/JourneyContext'
 import {
   bootstrapYouTubeMusicEarly,
-  notifyExperienceStarted,
+  ensurePlayerInitialized,
+  startMusicWhenHomeVisible,
 } from './hooks/useYouTubePlayer'
 
 function ExperienceContent() {
@@ -57,29 +58,30 @@ function App() {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    bootstrapYouTubeMusicEarly().catch((err) => {
-      console.warn('[DhruvMusic] early API bootstrap failed', err)
-    })
+    bootstrapYouTubeMusicEarly()
+      .then(() => ensurePlayerInitialized())
+      .catch((err) => {
+        console.warn('[DhruvMusic] early init failed', err)
+      })
   }, [])
 
   const finishPreloader = () => {
     setLoading(false)
+    void startMusicWhenHomeVisible()
   }
 
   useEffect(() => {
     if (loading) return undefined
     let cancelled = false
     const startMusic = () => {
-      if (!cancelled) notifyExperienceStarted()
+      if (!cancelled) void startMusicWhenHomeVisible()
     }
     const id = requestAnimationFrame(() => {
       requestAnimationFrame(startMusic)
     })
-    const retry = window.setTimeout(startMusic, 800)
     return () => {
       cancelled = true
       cancelAnimationFrame(id)
-      window.clearTimeout(retry)
     }
   }, [loading])
 

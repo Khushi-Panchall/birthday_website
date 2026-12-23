@@ -1,6 +1,6 @@
-import { kickPlaybackFromUserGesture } from '../hooks/useYouTubePlayer'
+import { nudgeMusicFromSectionTouch } from '../hooks/useYouTubePlayer'
 
-/** First tap anywhere (or play control): unmute/resume without restarting. */
+/** Helps unmute/resume on section taps — does not override user pause. */
 export function onMusicTouchStart() {
-  kickPlaybackFromUserGesture()
+  nudgeMusicFromSectionTouch()
 }

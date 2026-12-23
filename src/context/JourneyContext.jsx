@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from 'react'
+import { ensureAudibleFromUserGesture } from '../hooks/useYouTubePlayer'
 import {
   JOURNEY_LAST_STEP,
   journeySteps,
@@ -103,6 +104,7 @@ export function JourneyProvider({ children }) {
   }, [])
 
   const celebrate = useCallback(() => {
+    ensureAudibleFromUserGesture()
     pendingScrollRef.current = 'surprise'
     unlockStep(1)
     setCurrentStep(1)
