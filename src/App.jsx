@@ -67,23 +67,10 @@ function App() {
 
   const finishPreloader = () => {
     setLoading(false)
-    void startMusicWhenHomeVisible()
-  }
-
-  useEffect(() => {
-    if (loading) return undefined
-    let cancelled = false
-    const startMusic = () => {
-      if (!cancelled) void startMusicWhenHomeVisible()
-    }
-    const id = requestAnimationFrame(() => {
-      requestAnimationFrame(startMusic)
+    requestAnimationFrame(() => {
+      void startMusicWhenHomeVisible()
     })
-    return () => {
-      cancelled = true
-      cancelAnimationFrame(id)
-    }
-  }, [loading])
+  }
 
   return (
     <>

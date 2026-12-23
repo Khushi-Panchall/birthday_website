@@ -1,5 +1,6 @@
 export const siteConfig = {
   projectName: 'THE DHRUV EXPERIENCE',
+  siteUrl: 'https://fordhruv.dpdns.org/',
   title: 'Happy Birthday Dhruv',
   birthdayPerson: 'Dhruv',
   birthdayDate: {
@@ -12,9 +13,9 @@ export const siteConfig = {
 }
 
 export const youtubeMusic = {
-  videoId: 'jKz81eb9af4',
-  watchUrl: 'https://youtu.be/jKz81eb9af4',
-  embedUrl: 'https://www.youtube.com/embed/jKz81eb9af4',
+  videoId: 'US8L3VnZXTg',
+  watchUrl: 'https://www.youtube.com/watch?v=US8L3VnZXTg',
+  embedUrl: 'https://www.youtube.com/embed/US8L3VnZXTg',
 }
 
 export const giftRevealMessage =

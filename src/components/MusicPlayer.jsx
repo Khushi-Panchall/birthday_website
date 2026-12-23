@@ -1,12 +1,22 @@
 import { motion } from 'framer-motion'
-import { ExternalLink, Music, Pause, Play, Settings2, Volume2, VolumeX } from 'lucide-react'
+import {
+  Copy,
+  ExternalLink,
+  Music,
+  Pause,
+  Play,
+  Settings2,
+  Volume2,
+  VolumeX,
+} from 'lucide-react'
 import { useRef, useState } from 'react'
-import { youtubeMusic } from '../data/birthdayData'
+import { siteConfig, youtubeMusic } from '../data/birthdayData'
 import {
   pausePlayback,
   resumeFromUserGesture,
   useYouTubePlayer,
 } from '../hooks/useYouTubePlayer'
+import { inAppBrowserDisplayName } from '../utils/inAppBrowser'
 import { isMobileBrowser } from '../utils/device'
 
 function SoundWaves() {
@@ -43,6 +53,11 @@ export default function MusicPlayer({ showFloatingControls = true }) {
     embedFailed,
     volume,
     audible,
+    needsTapToPlay,
+    userPlayPending,
+    inAppLabel,
+    showOpenInBrowser,
+    playbackFailedInApp,
     setVolume,
     mute,
     unmute,
@@ -50,12 +65,35 @@ export default function MusicPlayer({ showFloatingControls = true }) {
 
   const [expanded, setExpanded] = useState(false)
   const [muted, setMuted] = useState(false)
+  const [copied, setCopied] = useState(false)
   const skipNextClickRef = useRef(false)
 
   const audiblyPlaying = Boolean(playing && audible && !embedFailed)
+  const showTapHint =
+    !embedFailed && ready && needsTapToPlay && !audiblyPlaying
+
+  const siteUrl =
+    typeof window !== 'undefined' && window.location?.href
+      ? window.location.href.split('#')[0]
+      : siteConfig.siteUrl
 
   const openOnYouTube = () => {
     window.open(youtubeMusic.watchUrl, '_blank', 'noopener,noreferrer')
+  }
+
+  const copySiteLink = async () => {
+    try {
+      await navigator.clipboard.writeText(siteUrl)
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 2000)
+    } catch {
+      /* clipboard may be blocked in some in-app browsers */
+    }
+  }
+
+  const startFromUserTap = () => {
+    void resumeFromUserGesture()
+    setMuted(false)
   }
 
   const handleMainClick = () => {
@@ -67,25 +105,26 @@ export default function MusicPlayer({ showFloatingControls = true }) {
       openOnYouTube()
       return
     }
-    if (!ready) return
+    if (!ready) {
+      void resumeFromUserGesture()
+      return
+    }
     if (audiblyPlaying) {
       pausePlayback()
     } else {
-      resumeFromUserGesture()
-      setMuted(false)
+      startFromUserTap()
     }
   }
 
   const handleControlPointerDown = (e) => {
-    if (embedFailed || !ready) return
+    if (embedFailed) return
     if (!isMobileBrowser()) return
     if (e.pointerType !== 'touch') return
     skipNextClickRef.current = true
     if (audiblyPlaying) {
       pausePlayback()
     } else {
-      resumeFromUserGesture()
-      setMuted(false)
+      startFromUserTap()
     }
     window.setTimeout(() => {
       skipNextClickRef.current = false
@@ -107,6 +146,9 @@ export default function MusicPlayer({ showFloatingControls = true }) {
       setMuted(true)
     }
   }
+
+  const showInAppHelp =
+    showOpenInBrowser && (embedFailed || playbackFailedInApp) && !audiblyPlaying
 
   return (
     <>
@@ -131,6 +173,47 @@ export default function MusicPlayer({ showFloatingControls = true }) {
             </motion.div>
           )}
 
+          {(showTapHint || userPlayPending) && !audiblyPlaying && (
+            <motion.button
+              type="button"
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              onClick={handleMainClick}
+              className="glass-card mb-1 max-w-[11rem] rounded-full border border-gold/25 px-3 py-1.5 text-left"
+            >
+              <span className="text-[10px] font-semibold tracking-wide text-gold">
+                {userPlayPending ? 'Loading music…' : 'Tap to play music'}
+              </span>
+            </motion.button>
+          )}
+
+          {showInAppHelp && (
+            <motion.div
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="glass-card mb-1 max-w-[13rem] rounded-lg border border-gold/20 px-3 py-2 text-left"
+            >
+              <p className="text-[10px] leading-relaxed text-text-secondary">
+                Music isn&apos;t playing? Open in your browser.
+                {inAppLabel ? (
+                  <>
+                    {' '}
+                    In {inAppBrowserDisplayName(inAppLabel)}, use the menu
+                    (⋯) and choose <span className="text-gold">Open in browser</span>.
+                  </>
+                ) : null}
+              </p>
+              <button
+                type="button"
+                onClick={copySiteLink}
+                className="mt-2 flex items-center gap-1.5 text-[10px] font-medium text-gold"
+              >
+                <Copy size={12} />
+                {copied ? 'Link copied!' : 'Copy link'}
+              </button>
+            </motion.div>
+          )}
+
           {expanded && (
             <motion.div
               initial={{ opacity: 0, y: 8 }}
@@ -140,7 +223,12 @@ export default function MusicPlayer({ showFloatingControls = true }) {
               {embedFailed ? (
                 <div className="space-y-3">
                   <p className="text-xs leading-relaxed text-text-secondary">
-                    This track can&apos;t play here. Open it on YouTube instead.
+                    This track can&apos;t play in{' '}
+                    {inAppLabel
+                      ? inAppBrowserDisplayName(inAppLabel)
+                      : 'this browser'}
+                    . Open the song on YouTube or open this site in Safari /
+                    Chrome.
                   </p>
                   <button
                     type="button"
@@ -149,6 +237,14 @@ export default function MusicPlayer({ showFloatingControls = true }) {
                   >
                     <ExternalLink size={14} />
                     Open on YouTube
+                  </button>
+                  <button
+                    type="button"
+                    onClick={copySiteLink}
+                    className="flex w-full items-center justify-center gap-2 text-[10px] text-gold"
+                  >
+                    <Copy size={14} />
+                    {copied ? 'Copied!' : 'Copy site link'}
                   </button>
                 </div>
               ) : (
@@ -199,7 +295,7 @@ export default function MusicPlayer({ showFloatingControls = true }) {
               type="button"
               onPointerDown={handleControlPointerDown}
               onClick={handleMainClick}
-              disabled={loading && !embedFailed && !ready}
+              disabled={false}
               className="relative z-10 flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-gold-light to-gold text-bg-primary shadow-[0_8px_28px_rgba(212,175,55,0.35)] disabled:opacity-70"
               style={{ touchAction: 'manipulation' }}
               whileHover={{ scale: 1.05 }}
@@ -207,12 +303,14 @@ export default function MusicPlayer({ showFloatingControls = true }) {
               aria-label={
                 embedFailed
                   ? 'Open song on YouTube'
-                  : audiblyPlaying
-                    ? 'Pause music'
-                    : 'Play music'
+                  : userPlayPending
+                    ? 'Loading music'
+                    : audiblyPlaying
+                      ? 'Pause music'
+                      : 'Play music'
               }
             >
-              {loading && !audiblyPlaying && !embedFailed && (
+              {(loading || userPlayPending) && !audiblyPlaying && !embedFailed && (
                 <span className="absolute inset-0 animate-pulse rounded-full ring-2 ring-gold/40" />
               )}
               <motion.div
@@ -236,7 +334,7 @@ export default function MusicPlayer({ showFloatingControls = true }) {
                   <ExternalLink size={20} className="text-bg-primary" />
                 ) : audiblyPlaying ? (
                   <Pause size={22} fill="currentColor" className="text-bg-primary" />
-                ) : ready ? (
+                ) : ready || userPlayPending ? (
                   <Play
                     size={22}
                     fill="currentColor"

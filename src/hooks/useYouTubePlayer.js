@@ -5,6 +5,7 @@ import {
   isIOSDevice,
   isMobileBrowser,
 } from '../utils/device'
+import { getInAppBrowserLabel, isInAppBrowser } from '../utils/inAppBrowser'
 
 export const YOUTUBE_MOUNT_ID = 'yt-birthday-player'
 
@@ -28,7 +29,11 @@ let userPausedByUser = false
 let playbackInFlight = false
 let controlActionLock = false
 let autoplayRetryTimers = []
+let homeMusicPipelinePromise = null
+let postTapVerifyTimer = null
 const syncSubscribers = new Set()
+const inAppLabelAtInit =
+  typeof navigator !== 'undefined' ? getInAppBrowserLabel() : null
 
 function log(...args) {
   if (IS_DEV) console.info(LOG, ...args)
@@ -42,7 +47,47 @@ function logError(...args) {
   if (IS_DEV) console.error(LOG, ...args)
 }
 
+function updatePlaybackHints() {
+  if (userPausedByUser) {
+    emitSync({ needsTapToPlay: false })
+    return
+  }
+  const YT = window.YT
+  const live = isLivePlayerPlaying()
+  const audible =
+    live && sharedPlayer && sharedReady && YT
+      ? isAudiblePlayback(sharedPlayer, YT)
+      : false
+  const needsTap =
+    experienceStarted &&
+    !embedFailedSync() &&
+    !audible &&
+    !userPausedByUser &&
+    (!live || !audible)
+  emitSync({
+    needsTapToPlay: needsTap,
+    showOpenInBrowser:
+      embedFailedSync() ||
+      (isInAppBrowser() && playbackFailedInAppSync() && experienceStarted),
+  })
+}
+
+let embedFailedFlag = false
+let playbackFailedInAppFlag = false
+
+function embedFailedSync() {
+  return embedFailedFlag
+}
+
+function playbackFailedInAppSync() {
+  return playbackFailedInAppFlag
+}
+
 function emitSync(patch) {
+  if (patch.embedFailed === true) embedFailedFlag = true
+  if (patch.embedFailed === false) embedFailedFlag = false
+  if (patch.playbackFailedInApp === true) playbackFailedInAppFlag = true
+  if (patch.playbackFailedInApp === false) playbackFailedInAppFlag = false
   syncSubscribers.forEach((fn) => {
     try {
       fn(patch)
@@ -89,6 +134,7 @@ export function pausePlayback() {
     sharedPlayer.pauseVideo()
     log('pauseVideo (user)')
     emitSync({ playing: false, audible: false, loading: false })
+    updatePlaybackHints()
   } catch (err) {
     logWarn('pauseVideo failed', err)
   }
@@ -130,6 +176,10 @@ export function nudgeMusicFromSectionTouch() {
 }
 
 export function bootstrapYouTubeMusicEarly() {
+  if (IS_DEV && inAppLabelAtInit) {
+    log('in-app browser:', inAppLabelAtInit)
+  }
+  emitSync({ inAppLabel: inAppLabelAtInit })
   return loadYouTubeIframeAPI()
 }
 
@@ -148,6 +198,9 @@ function refreshPlayerSync() {
     loading: state === YT.PlayerState.BUFFERING,
     volume: 70,
   })
+  if (experienceStarted) {
+    window.setTimeout(() => updatePlaybackHints(), 0)
+  }
   return playing
 }
 
@@ -166,9 +219,10 @@ function loadYouTubeIframeAPI() {
       return
     }
 
+    const apiTimeout = isInAppBrowser() ? 45000 : 30000
     const timer = window.setTimeout(() => {
       reject(new Error('YouTube API load timeout'))
-    }, 30000)
+    }, apiTimeout)
 
     const finish = (YT) => {
       window.clearTimeout(timer)
@@ -318,18 +372,53 @@ async function tryPromoteToAudible(player, YT, reason) {
   return false
 }
 
-export function resumeFromUserGesture() {
-  const YT = window.YT
-  if (!sharedPlayer || !sharedReady || !YT) {
+function schedulePostTapPlaybackVerify() {
+  if (postTapVerifyTimer) window.clearTimeout(postTapVerifyTimer)
+  postTapVerifyTimer = window.setTimeout(() => {
+    postTapVerifyTimer = null
+    const YT = window.YT
+    if (!sharedPlayer || !sharedReady || !YT || userPausedByUser) return
+    if (isLivePlayerPlaying() || isAudiblePlayback(sharedPlayer, YT)) {
+      emitSync({ playbackFailedInApp: false, userPlayPending: false })
+      updatePlaybackHints()
+      return
+    }
+    logWarn('playback did not start after user tap')
+    emitSync({
+      userPlayPending: false,
+      playbackFailedInApp: isInAppBrowser(),
+    })
+    updatePlaybackHints()
+  }, isInAppBrowser() ? 2200 : 1800)
+}
+
+export async function resumeFromUserGesture() {
+  emitSync({ userPlayPending: true, playbackFailedInApp: false })
+  userPausedByUser = false
+
+  if (!sharedPlayer || !sharedReady || !window.YT) {
     pendingGestureKick = true
     log('resume queued (player not ready)')
+    try {
+      await ensurePlayerInitialized()
+    } catch (err) {
+      logError('resume init failed', err)
+      emitSync({ userPlayPending: false, playbackFailedInApp: isInAppBrowser() })
+      updatePlaybackHints()
+      return false
+    }
+  }
+
+  const YT = window.YT
+  if (!sharedPlayer || !sharedReady || !YT) {
+    emitSync({ userPlayPending: false })
     return false
   }
 
   log('user pressed Play / resume')
-  userPausedByUser = false
 
   try {
+    await prepareMobileVideo(sharedPlayer, YT)
     const state = getPlayerStateSafe(sharedPlayer)
     if (isPlayingState(state, YT)) {
       if (!isAudiblePlayback(sharedPlayer, YT)) {
@@ -340,6 +429,8 @@ export function resumeFromUserGesture() {
         refreshPlayerSync()
         log('unmuted ongoing playback')
       }
+      emitSync({ userPlayPending: false })
+      updatePlaybackHints()
       return true
     }
 
@@ -349,12 +440,17 @@ export function resumeFromUserGesture() {
       if (isAudiblePlayback(sharedPlayer, YT)) {
         audibleConfirmed = true
         removeGestureUnlockListeners()
+        emitSync({ playbackFailedInApp: false })
       }
       refreshPlayerSync()
-    }, 250)
+      updatePlaybackHints()
+    }, 300)
+    schedulePostTapPlaybackVerify()
     return true
   } catch (err) {
     logError('resume failed', err)
+    emitSync({ userPlayPending: false, playbackFailedInApp: isInAppBrowser() })
+    updatePlaybackHints()
     return false
   }
 }
@@ -553,8 +649,15 @@ function handlePlayerError(code) {
     101: 'Embedding disabled by owner',
     150: 'Embedding restricted by owner',
   }
-  logError('onError', code, messages[code] || 'unknown')
-  emitSync({ embedFailed: true, playing: false, audible: false, loading: false })
+  logError('player error code', code, messages[code] || 'unknown')
+  emitSync({
+    embedFailed: true,
+    playing: false,
+    audible: false,
+    loading: false,
+    needsTapToPlay: false,
+    playbackFailedInApp: isInAppBrowser(),
+  })
 }
 
 function stateLabel(data, YT) {
@@ -641,8 +744,7 @@ function createPlayerOnce(YT) {
               pendingGestureKick = false
               resumeFromUserGesture()
             } else if (experienceStarted) {
-              void attemptStartPlayback('onReady-after-home')
-              scheduleAutoplayRetries()
+              void startMusicWhenHomeVisible()
             } else {
               pendingAutoplayForExperience = true
               log('player ready — waiting for home screen before autoplay')
@@ -655,10 +757,12 @@ function createPlayerOnce(YT) {
           onAutoplayBlocked: () => {
             logWarn('autoplay blocked by browser — trying muted')
             if (userPausedByUser) return
+            emitSync({ needsTapToPlay: true })
             runMutedAutoplay(sharedPlayer, YT).then((ok) => {
-              if (ok) autoplayAttemptFinished = true
+              autoplayAttemptFinished = isLivePlayerPlaying() || ok
               if (!ok) refreshPlayerSync()
               if (!audibleConfirmed) attachGestureUnlock(sharedPlayer, YT)
+              updatePlaybackHints()
             })
           },
           onStateChange: (event) => {
@@ -682,6 +786,11 @@ function createPlayerOnce(YT) {
               const isAudible = isAudiblePlayback(event.target, YT)
               if (isAudible) {
                 audibleConfirmed = true
+                emitSync({
+                  userPlayPending: false,
+                  playbackFailedInApp: false,
+                  needsTapToPlay: false,
+                })
                 log('playback started (audible)')
               } else {
                 log('playback started (muted — awaiting user gesture for sound)')
@@ -747,17 +856,34 @@ export function ensurePlayerInitialized() {
   return playerInitPromise
 }
 
-/** Call when home is visible — waits for player then starts playback. */
-export async function startMusicWhenHomeVisible() {
+/** Call when home is visible — single pipeline (avoids duplicate autoplay races). */
+export function startMusicWhenHomeVisible() {
   experienceStarted = true
+  if (!homeMusicPipelinePromise) {
+    homeMusicPipelinePromise = runHomeMusicPipeline().finally(() => {
+      homeMusicPipelinePromise = null
+    })
+  }
+  return homeMusicPipelinePromise
+}
+
+async function runHomeMusicPipeline() {
   if (!experiencePlaybackScheduled) {
     experiencePlaybackScheduled = true
-    log('home visible — starting music pipeline')
+    log('home visible — starting music pipeline', {
+      inApp: inAppLabelAtInit,
+      origin: window.location.origin,
+    })
   }
 
   try {
     await ensurePlayerInitialized()
-  } catch {
+  } catch (err) {
+    logError('home pipeline init failed', err)
+    emitSync({
+      playbackFailedInApp: isInAppBrowser(),
+      needsTapToPlay: true,
+    })
     return
   }
 
@@ -766,13 +892,15 @@ export async function startMusicWhenHomeVisible() {
   pendingAutoplayForExperience = false
   log('playback requested — home visible')
   await attemptStartPlayback('home-visible')
+  autoplayAttemptFinished = isLivePlayerPlaying() || autoplayAttemptFinished
   if (!audibleConfirmed && sharedPlayer && window.YT) {
     attachGestureUnlock(sharedPlayer, window.YT)
     if (!isMobileBrowser()) {
       void runDesktopAudibleBoost()
     }
   }
-  scheduleAutoplayRetries()
+  if (!autoplayRetriesScheduled) scheduleAutoplayRetries()
+  updatePlaybackHints()
 }
 
 /** Extra audible attempts on desktop after home (no mute). */
@@ -878,11 +1006,13 @@ function scheduleAutoplayRetries() {
   if (autoplayRetriesScheduled) return
   autoplayRetriesScheduled = true
 
-  const retryDelays = isAndroidDevice()
-    ? [900, 2200, 5000]
-    : isIOSDevice()
-      ? [1500, 4000]
-      : [400, 1200, 2800]
+  const retryDelays = isInAppBrowser()
+    ? [1200, 3500]
+    : isAndroidDevice()
+      ? [900, 2200, 5000]
+      : isIOSDevice()
+        ? [1500, 4000]
+        : [400, 1200, 2800]
   retryDelays.forEach((ms) => {
     const id = window.setTimeout(async () => {
       if (userPausedByUser || autoplayAttemptFinished) return
@@ -891,11 +1021,12 @@ function scheduleAutoplayRetries() {
         return
       }
       if (!sharedPlayer || !sharedReady) return
-      log('home playback retry (mobile=', isMobileBrowser(), ')', ms)
+      log('home playback retry', { ms, inApp: inAppLabelAtInit })
       const ok = await attemptStartPlayback(`retry-${ms}`)
-      if (ok) {
+      if (ok || isLivePlayerPlaying()) {
         autoplayAttemptFinished = true
         clearAutoplayRetryTimers()
+        updatePlaybackHints()
       }
     }, ms)
     autoplayRetryTimers.push(id)
@@ -911,6 +1042,11 @@ export function useYouTubePlayer() {
   const [embedFailed, setEmbedFailed] = useState(false)
   const [volume, setVolumeState] = useState(70)
   const [audible, setAudible] = useState(false)
+  const [needsTapToPlay, setNeedsTapToPlay] = useState(false)
+  const [userPlayPending, setUserPlayPending] = useState(false)
+  const [inAppLabel, setInAppLabel] = useState(inAppLabelAtInit)
+  const [showOpenInBrowser, setShowOpenInBrowser] = useState(false)
+  const [playbackFailedInApp, setPlaybackFailedInApp] = useState(false)
 
   useEffect(() => {
     subscribed.current = true
@@ -923,6 +1059,15 @@ export function useYouTubePlayer() {
       if (patch.audible !== undefined) setAudible(patch.audible)
       if (patch.embedFailed !== undefined) setEmbedFailed(patch.embedFailed)
       if (patch.volume !== undefined) setVolumeState(patch.volume)
+      if (patch.needsTapToPlay !== undefined) setNeedsTapToPlay(patch.needsTapToPlay)
+      if (patch.userPlayPending !== undefined) setUserPlayPending(patch.userPlayPending)
+      if (patch.inAppLabel !== undefined) setInAppLabel(patch.inAppLabel)
+      if (patch.showOpenInBrowser !== undefined) {
+        setShowOpenInBrowser(patch.showOpenInBrowser)
+      }
+      if (patch.playbackFailedInApp !== undefined) {
+        setPlaybackFailedInApp(patch.playbackFailedInApp)
+      }
     }
 
     syncSubscribers.add(onPatch)
@@ -1003,6 +1148,11 @@ export function useYouTubePlayer() {
     embedFailed,
     volume,
     audible,
+    needsTapToPlay,
+    userPlayPending,
+    inAppLabel,
+    showOpenInBrowser,
+    playbackFailedInApp,
     play,
     pause,
     toggle,
