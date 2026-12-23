@@ -10,17 +10,14 @@ import {
   VolumeX,
 } from 'lucide-react'
 import { useRef, useState } from 'react'
-import { siteConfig, youtubeMusic } from '../data/birthdayData'
+import { siteConfig, spotifyMusic } from '../data/birthdayData'
 import {
   pausePlayback,
   playMusicFromUserGestureSync,
   resumeFromUserGesture,
-  useYouTubePlayer,
-} from '../hooks/useYouTubePlayer'
-import {
-  inAppBrowserDisplayName,
-  prefersPostMessageYouTubeEmbed,
-} from '../utils/inAppBrowser'
+  useSpotifyPlayer,
+} from '../hooks/useSpotifyPlayer'
+import { inAppBrowserDisplayName } from '../utils/inAppBrowser'
 import { isAndroidDevice, isMobileBrowser } from '../utils/device'
 
 function SoundWaves() {
@@ -65,7 +62,7 @@ export default function MusicPlayer({ showFloatingControls = true }) {
     setVolume,
     mute,
     unmute,
-  } = useYouTubePlayer()
+  } = useSpotifyPlayer()
 
   const [expanded, setExpanded] = useState(false)
   const [muted, setMuted] = useState(false)
@@ -81,8 +78,8 @@ export default function MusicPlayer({ showFloatingControls = true }) {
       ? window.location.href.split('#')[0]
       : siteConfig.siteUrl
 
-  const openOnYouTube = () => {
-    window.open(youtubeMusic.watchUrl, '_blank', 'noopener,noreferrer')
+  const openOnSpotify = () => {
+    window.open(spotifyMusic.openUrl, '_blank', 'noopener,noreferrer')
   }
 
   const copySiteLink = async () => {
@@ -96,11 +93,7 @@ export default function MusicPlayer({ showFloatingControls = true }) {
   }
 
   const startFromUserTap = () => {
-    if (prefersPostMessageYouTubeEmbed()) {
-      playMusicFromUserGestureSync()
-    } else {
-      void resumeFromUserGesture()
-    }
+    playMusicFromUserGestureSync()
     setMuted(false)
   }
 
@@ -110,7 +103,7 @@ export default function MusicPlayer({ showFloatingControls = true }) {
       return
     }
     if (embedFailed) {
-      openOnYouTube()
+      openOnSpotify()
       return
     }
     if (!ready) {
@@ -126,7 +119,7 @@ export default function MusicPlayer({ showFloatingControls = true }) {
 
   const handleControlTouchStart = (e) => {
     if (embedFailed) return
-    if (!prefersPostMessageYouTubeEmbed() && !isMobileBrowser()) return
+    if (!isMobileBrowser()) return
     skipNextClickRef.current = true
     if (audiblyPlaying) {
       pausePlayback()
@@ -141,7 +134,6 @@ export default function MusicPlayer({ showFloatingControls = true }) {
 
   const handleControlPointerDown = (e) => {
     if (embedFailed) return
-    if (prefersPostMessageYouTubeEmbed()) return
     if (!isMobileBrowser()) return
     if (e.pointerType !== 'touch') return
     skipNextClickRef.current = true
@@ -251,16 +243,16 @@ export default function MusicPlayer({ showFloatingControls = true }) {
                     {inAppLabel
                       ? inAppBrowserDisplayName(inAppLabel)
                       : 'this browser'}
-                    . Open the song on YouTube or open this site in Safari /
+                    . Open the song in Spotify or open this site in Safari /
                     Chrome.
                   </p>
                   <button
                     type="button"
-                    onClick={openOnYouTube}
+                    onClick={openOnSpotify}
                     className="btn-outline-gold flex w-full items-center justify-center gap-2 !py-2 text-[10px]"
                   >
                     <ExternalLink size={14} />
-                    Open on YouTube
+                    Open in Spotify
                   </button>
                   <button
                     type="button"
@@ -327,7 +319,7 @@ export default function MusicPlayer({ showFloatingControls = true }) {
               whileTap={{ scale: 0.95 }}
               aria-label={
                 embedFailed
-                  ? 'Open song on YouTube'
+                  ? 'Open song in Spotify'
                   : userPlayPending
                     ? 'Loading music'
                     : audiblyPlaying

@@ -16,8 +16,7 @@
       name="description"
       content="The Dhruv Experience — A luxury birthday celebration"
     />
-    <link rel="preconnect" href="https://www.youtube.com" />
-    <link rel="preconnect" href="https://www.google.com" />
+    <link rel="preconnect" href="https://open.spotify.com" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -25,15 +24,22 @@
       rel="stylesheet"
     />
     <title>Happy Birthday Dhruv | The Dhruv Experience</title>
+    <script>
+      window.onSpotifyIframeApiReady = function (IFrameAPI) {
+        window.__spotifyIFrameAPI = IFrameAPI
+        window.dispatchEvent(new CustomEvent('spotify-iframe-api-ready'))
+      }
+    </script>
+    <script src="https://open.spotify.com/embed/iframe-api/v1" async></script>
   </head>
   <body>
     <div id="root"></div>
     <div
       class="yt-player-mount"
       aria-hidden="true"
-      data-yt-mount-wrapper
+      data-music-mount-wrapper
     >
-      <div id="yt-birthday-player" title="YouTube background player"></div>
+      <div id="spotify-music-player" title="Spotify background player"></div>
     </div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
