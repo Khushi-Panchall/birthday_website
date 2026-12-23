@@ -194,12 +194,12 @@ export default function MusicPlayer({ showFloatingControls = true }) {
               className="glass-card mb-1 max-w-[13rem] rounded-lg border border-gold/20 px-3 py-2 text-left"
             >
               <p className="text-[10px] leading-relaxed text-text-secondary">
-                Music isn&apos;t playing? Open in your browser.
+                Music couldn&apos;t start. Try opening in your browser.
                 {inAppLabel ? (
                   <>
                     {' '}
-                    In {inAppBrowserDisplayName(inAppLabel)}, use the menu
-                    (⋯) and choose <span className="text-gold">Open in browser</span>.
+                    In {inAppBrowserDisplayName(inAppLabel)}, tap the menu (⋯)
+                    and choose <span className="text-gold">Open in browser</span>.
                   </>
                 ) : null}
               </p>

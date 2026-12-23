@@ -39,12 +39,15 @@ function buildEmbedSrc({ autoplay = 0, mute = 1, start = 0 } = {}) {
     mute: String(mute),
     start: String(Math.max(0, Math.floor(start))),
   })
+  if (typeof window !== 'undefined' && window.location?.href) {
+    params.set('widget_referrer', window.location.href)
+  }
   return `https://www.youtube.com/embed/${youtubeMusic.videoId}?${params.toString()}`
 }
 
 /**
  * YouTube player via embed iframe + postMessage (no iframe_api script).
- * Works in many in-app browsers (e.g. Instagram) that block youtube.com/iframe_api.
+ * Used in Instagram / Facebook in-app browsers that block youtube.com/iframe_api.
  */
 export function createPostMessageYouTubePlayer(mountEl, { onStateChange, onReady, onError }) {
   if (!mountEl) throw new Error('Mount element missing')
@@ -53,7 +56,9 @@ export function createPostMessageYouTubePlayer(mountEl, { onStateChange, onReady
   let playerState = PM_PLAYER_STATE.UNSTARTED
   let muted = true
   let volume = 70
+  let currentTimeSec = 0
   let destroyed = false
+  let readyFired = false
 
   function postCommand(func, args = []) {
     if (!iframe?.contentWindow) return
@@ -76,7 +81,13 @@ export function createPostMessageYouTubePlayer(mountEl, { onStateChange, onReady
     }
   }
 
-  function wireIframe() {
+  function fireReadyOnce() {
+    if (readyFired || destroyed) return
+    readyFired = true
+    onReady?.()
+  }
+
+  function wireIframe({ autoplay = 1, mute = 1, start = 0 } = {}) {
     mountEl.innerHTML = ''
     iframe = document.createElement('iframe')
     iframe.width = '200'
@@ -89,8 +100,8 @@ export function createPostMessageYouTubePlayer(mountEl, { onStateChange, onReady
     iframe.setAttribute('allowfullscreen', '')
     iframe.setAttribute('playsinline', '1')
     iframe.setAttribute('webkit-playsinline', '1')
-    iframe.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin')
-    iframe.src = buildEmbedSrc({ autoplay: 1, mute: 1 })
+    iframe.setAttribute('referrerpolicy', 'origin')
+    iframe.src = buildEmbedSrc({ autoplay, mute, start })
     mountEl.appendChild(iframe)
 
     iframe.addEventListener('load', () => {
@@ -100,10 +111,7 @@ export function createPostMessageYouTubePlayer(mountEl, { onStateChange, onReady
       postCommand('addEventListener', ['onReady'])
       postCommand('mute')
       postCommand('setVolume', [volume])
-      window.setTimeout(() => {
-        if (destroyed) return
-        onReady?.()
-      }, 400)
+      window.setTimeout(fireReadyOnce, 450)
     })
   }
 
@@ -115,7 +123,7 @@ export function createPostMessageYouTubePlayer(mountEl, { onStateChange, onReady
     if (!data) return
 
     if (data.event === 'onReady') {
-      onReady?.()
+      fireReadyOnce()
       return
     }
 
@@ -134,6 +142,9 @@ export function createPostMessageYouTubePlayer(mountEl, { onStateChange, onReady
         playerState = data.info.playerState
         onStateChange?.(playerState)
       }
+      if (typeof data.info.currentTime === 'number') {
+        currentTimeSec = data.info.currentTime
+      }
       if (typeof data.info.muted === 'boolean') muted = data.info.muted
       if (typeof data.info.volume === 'number') volume = data.info.volume
     }
@@ -144,7 +155,7 @@ export function createPostMessageYouTubePlayer(mountEl, { onStateChange, onReady
   }
 
   window.addEventListener('message', onWindowMessage)
-  wireIframe()
+  wireIframe({ autoplay: 1, mute: 1, start: 0 })
 
   const api = {
     mode: 'postmessage',
@@ -179,30 +190,33 @@ export function createPostMessageYouTubePlayer(mountEl, { onStateChange, onReady
     getPlayerState() {
       return playerState
     },
+    getPlaybackSeconds() {
+      return currentTimeSec
+    },
+    requestCurrentTime() {
+      postCommand('getCurrentTime')
+    },
     getIframe() {
       return iframe
     },
     loadVideoById({ startSeconds = 0 } = {}) {
       muted = true
-      if (iframe) {
-        iframe.src = buildEmbedSrc({
-          autoplay: 1,
-          mute: 1,
-          start: startSeconds,
-        })
-      }
+      wireIframe({ autoplay: 1, mute: 1, start: startSeconds })
     },
-    /** User-gesture path: reload embed with audible autoplay (works in strict WebViews). */
+    /** Immediate commands + optional embed reload (inside user gesture). */
+    playFromUserGesture(startSeconds = 0) {
+      const start = Math.max(0, Math.floor(startSeconds))
+      muted = false
+      volume = 70
+      postCommand('unMute')
+      postCommand('setVolume', [70])
+      postCommand('seekTo', [start, true])
+      postCommand('playVideo')
+    },
     playAudibleFromGesture(startSeconds = 0) {
       muted = false
       volume = 70
-      if (iframe) {
-        iframe.src = buildEmbedSrc({
-          autoplay: 1,
-          mute: 0,
-          start: startSeconds,
-        })
-      }
+      wireIframe({ autoplay: 1, mute: 0, start: startSeconds })
     },
     seekTo(seconds) {
       postCommand('seekTo', [seconds, true])

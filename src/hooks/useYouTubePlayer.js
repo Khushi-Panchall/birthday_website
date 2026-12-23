@@ -41,6 +41,7 @@ let homeMusicPipelinePromise = null
 let postTapVerifyTimer = null
 let playerMode = 'api'
 let userAttemptedPlayback = false
+let postMessageResumeSeconds = 0
 const syncSubscribers = new Set()
 const inAppLabelAtInit =
   typeof navigator !== 'undefined' ? getInAppBrowserLabel() : null
@@ -151,6 +152,11 @@ export function pausePlayback() {
   playbackInFlight = false
   clearAutoplayRetryTimers()
   try {
+    if (playerMode === 'postmessage') {
+      sharedPlayer.requestCurrentTime?.()
+      postMessageResumeSeconds =
+        sharedPlayer.getPlaybackSeconds?.() ?? postMessageResumeSeconds
+    }
     sharedPlayer.pauseVideo()
     log('pauseVideo (user)')
     emitSync({ playing: false, audible: false, loading: false })
@@ -333,7 +339,7 @@ function configureIframe(player) {
       iframe.setAttribute('allowfullscreen', '')
       iframe.setAttribute('playsinline', '1')
       iframe.setAttribute('webkit-playsinline', '1')
-      iframe.setAttribute('referrerpolicy', 'origin')
+      iframe.setAttribute('referrerpolicy', 'origin-when-cross-origin')
     }
   } catch (err) {
     logWarn('iframe allow attribute', err)
@@ -408,9 +414,30 @@ function schedulePostTapPlaybackVerify() {
       return
     }
     logWarn('playback did not start after user tap')
+    if (playerMode === 'postmessage' && sharedPlayer?.playAudibleFromGesture) {
+      const pos = sharedPlayer.getPlaybackSeconds?.() ?? postMessageResumeSeconds
+      log('postMessage embed reload retry', pos)
+      sharedPlayer.playAudibleFromGesture(pos)
+      window.setTimeout(() => {
+        if (userPausedByUser) return
+        if (isLivePlayerPlaying() || isAudiblePlayback(sharedPlayer, YT)) {
+          emitSync({ playbackFailedInApp: false, userPlayPending: false })
+          audibleConfirmed = isAudiblePlayback(sharedPlayer, YT)
+          refreshPlayerSync()
+          updatePlaybackHints()
+          return
+        }
+        emitSync({
+          userPlayPending: false,
+          playbackFailedInApp: isInAppBrowser() && userAttemptedPlayback,
+        })
+        updatePlaybackHints()
+      }, 2200)
+      return
+    }
     emitSync({
       userPlayPending: false,
-      playbackFailedInApp: isInAppBrowser(),
+      playbackFailedInApp: isInAppBrowser() && userAttemptedPlayback,
     })
     updatePlaybackHints()
   }, isInAppBrowser() ? 2200 : 1800)
@@ -456,15 +483,33 @@ export async function resumeFromUserGesture() {
         updatePlaybackHints()
         return true
       }
-      sharedPlayer.playAudibleFromGesture(0)
-      sharedPlayer.setVolume(70)
-      audibleConfirmed = true
-      removeGestureUnlockListeners()
+      const resumeAt =
+        postMessageResumeSeconds || sharedPlayer.getPlaybackSeconds?.() || 0
+      log('Instagram/postMessage play from gesture at', resumeAt)
+      sharedPlayer.playFromUserGesture(resumeAt)
       window.setTimeout(() => {
+        if (
+          !userPausedByUser &&
+          !isAudiblePlayback(sharedPlayer, YT) &&
+          !isLivePlayerPlaying()
+        ) {
+          sharedPlayer.playAudibleFromGesture(resumeAt)
+        } else if (
+          isLivePlayerPlaying() &&
+          !isAudiblePlayback(sharedPlayer, YT)
+        ) {
+          sharedPlayer.unMute()
+          sharedPlayer.setVolume(70)
+          sharedPlayer.playVideo()
+        }
+        if (isAudiblePlayback(sharedPlayer, YT)) {
+          audibleConfirmed = true
+          removeGestureUnlockListeners()
+        }
         refreshPlayerSync()
         updatePlaybackHints()
-        emitSync({ userPlayPending: false, playbackFailedInApp: false })
-      }, 600)
+        emitSync({ userPlayPending: false })
+      }, 550)
       schedulePostTapPlaybackVerify()
       return true
     }
@@ -692,6 +737,13 @@ async function runAutoplayRoutine(player, YT) {
   }
 }
 
+function youtubeErrorCategory(code) {
+  if (code === 101 || code === 150) return 'embedding-disabled'
+  if (code === 100) return 'video-unavailable'
+  if (code === 2 || code === 5 || code === 153) return 'embed-config'
+  return 'player-error'
+}
+
 function handlePlayerError(code) {
   const messages = {
     2: 'Invalid parameter',
@@ -699,8 +751,10 @@ function handlePlayerError(code) {
     100: 'Video not found',
     101: 'Embedding disabled by owner',
     150: 'Embedding restricted by owner',
+    153: 'Embed blocked (referrer / client identification)',
   }
-  logError('player error code', code, messages[code] || 'unknown')
+  const category = youtubeErrorCategory(code)
+  logError('player error code', code, messages[code] || 'unknown', `[${category}]`)
   emitSync({
     embedFailed: true,
     playing: false,
