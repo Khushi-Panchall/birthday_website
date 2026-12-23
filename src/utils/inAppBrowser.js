@@ -36,6 +36,10 @@ export function prefersPostMessageYouTubeEmbed() {
   return label === 'instagram' || label === 'facebook' || label === 'snapchat'
 }
 
+export function isInstagramInApp() {
+  return getInAppBrowserLabel() === 'instagram'
+}
+
 export function inAppBrowserDisplayName(label) {
   const map = {
     instagram: 'Instagram',

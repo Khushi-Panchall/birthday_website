@@ -22,7 +22,7 @@ function parseMessageData(raw) {
   }
 }
 
-function buildEmbedSrc({ autoplay = 0, mute = 1, start = 0 } = {}) {
+export function buildYouTubeEmbedSrc({ autoplay = 0, mute = 1, start = 0 } = {}) {
   const origin =
     typeof window !== 'undefined' ? window.location.origin : 'https://fordhruv.dpdns.org'
   const params = new URLSearchParams({
@@ -38,6 +38,8 @@ function buildEmbedSrc({ autoplay = 0, mute = 1, start = 0 } = {}) {
     autoplay: String(autoplay),
     mute: String(mute),
     start: String(Math.max(0, Math.floor(start))),
+    loop: '1',
+    playlist: youtubeMusic.videoId,
   })
   if (typeof window !== 'undefined' && window.location?.href) {
     params.set('widget_referrer', window.location.href)
@@ -46,8 +48,8 @@ function buildEmbedSrc({ autoplay = 0, mute = 1, start = 0 } = {}) {
 }
 
 /**
- * YouTube player via embed iframe + postMessage (no iframe_api script).
- * Used in Instagram / Facebook in-app browsers that block youtube.com/iframe_api.
+ * YouTube via embed iframe + postMessage (no iframe_api script).
+ * Instagram in-app browsers block iframe_api but often allow embed iframes.
  */
 export function createPostMessageYouTubePlayer(mountEl, { onStateChange, onReady, onError }) {
   if (!mountEl) throw new Error('Mount element missing')
@@ -87,7 +89,8 @@ export function createPostMessageYouTubePlayer(mountEl, { onStateChange, onReady
     onReady?.()
   }
 
-  function wireIframe({ autoplay = 1, mute = 1, start = 0 } = {}) {
+  function ensureIframe() {
+    if (iframe && iframe.parentElement === mountEl) return iframe
     mountEl.innerHTML = ''
     iframe = document.createElement('iframe')
     iframe.width = '200'
@@ -101,9 +104,7 @@ export function createPostMessageYouTubePlayer(mountEl, { onStateChange, onReady
     iframe.setAttribute('playsinline', '1')
     iframe.setAttribute('webkit-playsinline', '1')
     iframe.setAttribute('referrerpolicy', 'origin')
-    iframe.src = buildEmbedSrc({ autoplay, mute, start })
     mountEl.appendChild(iframe)
-
     iframe.addEventListener('load', () => {
       if (destroyed) return
       postListening()
@@ -111,8 +112,16 @@ export function createPostMessageYouTubePlayer(mountEl, { onStateChange, onReady
       postCommand('addEventListener', ['onReady'])
       postCommand('mute')
       postCommand('setVolume', [volume])
-      window.setTimeout(fireReadyOnce, 450)
+      window.setTimeout(fireReadyOnce, 350)
     })
+    return iframe
+  }
+
+  /** Assign src synchronously — required for user-gesture autoplay in WebViews. */
+  function navigateEmbed({ autoplay = 0, mute = 1, start = 0 } = {}) {
+    const frame = ensureIframe()
+    muted = mute === 1
+    frame.src = buildYouTubeEmbedSrc({ autoplay, mute, start })
   }
 
   function onWindowMessage(event) {
@@ -155,7 +164,7 @@ export function createPostMessageYouTubePlayer(mountEl, { onStateChange, onReady
   }
 
   window.addEventListener('message', onWindowMessage)
-  wireIframe({ autoplay: 1, mute: 1, start: 0 })
+  navigateEmbed({ autoplay: 1, mute: 1, start: 0 })
 
   const api = {
     mode: 'postmessage',
@@ -200,10 +209,8 @@ export function createPostMessageYouTubePlayer(mountEl, { onStateChange, onReady
       return iframe
     },
     loadVideoById({ startSeconds = 0 } = {}) {
-      muted = true
-      wireIframe({ autoplay: 1, mute: 1, start: startSeconds })
+      navigateEmbed({ autoplay: 1, mute: 1, start: startSeconds })
     },
-    /** Immediate commands + optional embed reload (inside user gesture). */
     playFromUserGesture(startSeconds = 0) {
       const start = Math.max(0, Math.floor(startSeconds))
       muted = false
@@ -213,10 +220,11 @@ export function createPostMessageYouTubePlayer(mountEl, { onStateChange, onReady
       postCommand('seekTo', [start, true])
       postCommand('playVideo')
     },
+    /** Must run inside tap handler — sets iframe.src synchronously (no innerHTML reset). */
     playAudibleFromGesture(startSeconds = 0) {
       muted = false
       volume = 70
-      wireIframe({ autoplay: 1, mute: 0, start: startSeconds })
+      navigateEmbed({ autoplay: 1, mute: 0, start: startSeconds })
     },
     seekTo(seconds) {
       postCommand('seekTo', [seconds, true])

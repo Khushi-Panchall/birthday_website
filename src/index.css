@@ -108,6 +108,15 @@ body {
   transform: translateZ(0);
 }
 
+/* Instagram / in-app WebViews often refuse playback on near-invisible iframes */
+.yt-player-mount.yt-mount-in-app {
+  opacity: 1;
+  z-index: 2;
+  bottom: 4.5rem;
+  left: 0.5rem;
+  clip-path: inset(85% 85% 0 0 round 8px);
+}
+
 .yt-player-mount iframe {
   width: 200px !important;
   height: 200px !important;

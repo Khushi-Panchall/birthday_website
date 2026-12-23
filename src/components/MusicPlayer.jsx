@@ -13,10 +13,14 @@ import { useRef, useState } from 'react'
 import { siteConfig, youtubeMusic } from '../data/birthdayData'
 import {
   pausePlayback,
+  playMusicFromUserGestureSync,
   resumeFromUserGesture,
   useYouTubePlayer,
 } from '../hooks/useYouTubePlayer'
-import { inAppBrowserDisplayName } from '../utils/inAppBrowser'
+import {
+  inAppBrowserDisplayName,
+  prefersPostMessageYouTubeEmbed,
+} from '../utils/inAppBrowser'
 import { isMobileBrowser } from '../utils/device'
 
 function SoundWaves() {
@@ -92,7 +96,11 @@ export default function MusicPlayer({ showFloatingControls = true }) {
   }
 
   const startFromUserTap = () => {
-    void resumeFromUserGesture()
+    if (prefersPostMessageYouTubeEmbed()) {
+      playMusicFromUserGestureSync()
+    } else {
+      void resumeFromUserGesture()
+    }
     setMuted(false)
   }
 
@@ -116,8 +124,24 @@ export default function MusicPlayer({ showFloatingControls = true }) {
     }
   }
 
+  const handleControlTouchStart = (e) => {
+    if (embedFailed) return
+    if (!prefersPostMessageYouTubeEmbed() && !isMobileBrowser()) return
+    skipNextClickRef.current = true
+    if (audiblyPlaying) {
+      pausePlayback()
+    } else {
+      startFromUserTap()
+    }
+    if (e?.cancelable) e.preventDefault()
+    window.setTimeout(() => {
+      skipNextClickRef.current = false
+    }, 450)
+  }
+
   const handleControlPointerDown = (e) => {
     if (embedFailed) return
+    if (prefersPostMessageYouTubeEmbed()) return
     if (!isMobileBrowser()) return
     if (e.pointerType !== 'touch') return
     skipNextClickRef.current = true
@@ -293,6 +317,7 @@ export default function MusicPlayer({ showFloatingControls = true }) {
 
             <motion.button
               type="button"
+              onTouchStart={handleControlTouchStart}
               onPointerDown={handleControlPointerDown}
               onClick={handleMainClick}
               disabled={false}

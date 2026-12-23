@@ -188,6 +188,10 @@ export function toggleMusicControl() {
 /** Section buttons: unmute or resume only when autoplay was waiting — never override user pause. */
 export function nudgeMusicFromSectionTouch() {
   if (userPausedByUser || !sharedReady || !sharedPlayer || !getYTNamespace()) return
+  if (prefersPostMessageYouTubeEmbed()) {
+    playMusicFromUserGestureSync()
+    return
+  }
   const YT = getYTNamespace()
   const state = getPlayerStateSafe(sharedPlayer)
   if (isPlayingState(state, YT)) {
@@ -201,16 +205,88 @@ export function nudgeMusicFromSectionTouch() {
   }
 }
 
+function markYouTubeMountForInApp() {
+  if (!prefersPostMessageYouTubeEmbed()) return
+  document
+    .querySelector('[data-yt-mount-wrapper]')
+    ?.classList.add('yt-mount-in-app')
+}
+
 export function bootstrapYouTubeMusicEarly() {
   if (IS_DEV && inAppLabelAtInit) {
     log('in-app browser:', inAppLabelAtInit)
   }
   emitSync({ inAppLabel: inAppLabelAtInit })
+  markYouTubeMountForInApp()
   if (prefersPostMessageYouTubeEmbed()) {
     log('skipping iframe_api script — will use embed postMessage')
+    void ensurePlayerInitialized().catch(() => {})
     return Promise.resolve(null)
   }
   return loadYouTubeIframeAPI()
+}
+
+/**
+ * Synchronous play for Instagram/WebView — must run inside touch/pointer handler (no await).
+ */
+export function playMusicFromUserGestureSync() {
+  userAttemptedPlayback = true
+  userPausedByUser = false
+  emitSync({ userPlayPending: true, playbackFailedInApp: false })
+
+  if (prefersPostMessageYouTubeEmbed() && (!sharedReady || !sharedPlayer)) {
+    pendingGestureKick = true
+    void ensurePlayerInitialized().then(() => {
+      if (pendingGestureKick) {
+        pendingGestureKick = false
+        playMusicFromUserGestureSync()
+      }
+    })
+    return false
+  }
+
+  if (!sharedPlayer || !sharedReady || !getYTNamespace()) {
+    pendingGestureKick = true
+    return false
+  }
+
+  const YT = getYTNamespace()
+  const resumeAt =
+    postMessageResumeSeconds || sharedPlayer.getPlaybackSeconds?.() || 0
+
+  log('sync play from user gesture', { mode: playerMode, resumeAt })
+
+  if (playerMode === 'postmessage') {
+    const state = getPlayerStateSafe(sharedPlayer)
+    if (isPlayingState(state, YT) && isAudiblePlayback(sharedPlayer, YT)) {
+      emitSync({ userPlayPending: false })
+      return true
+    }
+    if (
+      isPlayingState(state, YT) &&
+      !isAudiblePlayback(sharedPlayer, YT)
+    ) {
+      sharedPlayer.unMute()
+      sharedPlayer.setVolume(70)
+      sharedPlayer.playVideo()
+    } else {
+      sharedPlayer.playAudibleFromGesture(resumeAt)
+    }
+    window.setTimeout(() => {
+      if (isAudiblePlayback(sharedPlayer, YT) || isLivePlayerPlaying()) {
+        if (isAudiblePlayback(sharedPlayer, YT)) audibleConfirmed = true
+        removeGestureUnlockListeners()
+        emitSync({ userPlayPending: false, playbackFailedInApp: false })
+      }
+      refreshPlayerSync()
+      updatePlaybackHints()
+    }, 700)
+    schedulePostTapPlaybackVerify()
+    return true
+  }
+
+  void resumeFromUserGesture()
+  return true
 }
 
 function refreshPlayerSync() {
