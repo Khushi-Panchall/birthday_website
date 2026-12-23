@@ -18,7 +18,7 @@ import {
   bootstrapYouTubeMusicEarly,
   ensurePlayerInitialized,
   startMusicWhenHomeVisible,
-} from './hooks/useSpotifyPlayer'
+} from './hooks/useYouTubePlayer'
 
 function ExperienceContent() {
   const { isSectionUnlocked } = useJourney()

@@ -12,13 +12,10 @@ export const siteConfig = {
   musicPath: '/music/birthday-track.mp3',
 }
 
-/** Primary background music — Spotify (works in most in-app browsers via embed). */
-export const spotifyMusic = {
-  trackId: '0lNVWkJvrd4BK628z9c0Nv',
-  uri: 'spotify:track:0lNVWkJvrd4BK628z9c0Nv',
-  openUrl: 'https://open.spotify.com/track/0lNVWkJvrd4BK628z9c0Nv',
-  embedUrl:
-    'https://open.spotify.com/embed/track/0lNVWkJvrd4BK628z9c0Nv?utm_source=generator',
+export const youtubeMusic = {
+  videoId: '4jO8EWJutfE',
+  watchUrl: 'https://youtu.be/4jO8EWJutfE',
+  embedUrl: 'https://www.youtube.com/embed/4jO8EWJutfE',
 }
 
 export const giftRevealMessage =

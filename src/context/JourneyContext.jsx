@@ -7,7 +7,7 @@ import {
   useRef,
   useState,
 } from 'react'
-import { ensureAudibleFromUserGesture } from '../hooks/useSpotifyPlayer'
+import { ensureAudibleFromUserGesture } from '../hooks/useYouTubePlayer'
 import {
   JOURNEY_LAST_STEP,
   journeySteps,
