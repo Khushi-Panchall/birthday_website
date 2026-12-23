@@ -1,9 +1,12 @@
 import { motion } from 'framer-motion'
-import { Gift } from 'lucide-react'
+import { ChevronRight, Gift } from 'lucide-react'
 import { personalGiftMessage } from '../data/birthdayData'
-import JourneyContinue from './JourneyContinue'
+import { useJourney } from '../context/JourneyContext'
+import { onMusicTouchStart } from '../utils/bindMusicGesture'
 
 export default function BirthdayGiftMessage() {
+  const { revealFinalSurprise } = useJourney()
+
   return (
     <section
       id="gift-message"
@@ -60,7 +63,25 @@ export default function BirthdayGiftMessage() {
           ))}
         </div>
 
-        <JourneyContinue sectionId="gift-message" label="Continue to Final Surprise" />
+        <motion.div
+          className="mt-12 flex justify-center md:mt-14"
+          initial={{ opacity: 0, y: 12 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true }}
+          transition={{ duration: 0.45, delay: 0.15 }}
+        >
+          <motion.button
+            type="button"
+            className="btn-premium gap-2"
+            onTouchStart={onMusicTouchStart}
+            onClick={revealFinalSurprise}
+            whileHover={{ scale: 1.02 }}
+            whileTap={{ scale: 0.98 }}
+          >
+            {personalGiftMessage.oneMoreThingButton}
+            <ChevronRight size={16} strokeWidth={2.5} />
+          </motion.button>
+        </motion.div>
       </motion.div>
     </section>
   )

@@ -6,7 +6,6 @@ import BirthdayMessage from './components/BirthdayMessage'
 import Footer from './components/Footer'
 import GiftSurprise from './components/GiftSurprise'
 import Hero from './components/Hero'
-import JourneyProgress from './components/JourneyProgress'
 import JourneySectionGate from './components/JourneySectionGate'
 import MemoriesGallery from './components/MemoriesGallery'
 import MusicPlayer from './components/MusicPlayer'
@@ -22,8 +21,7 @@ function ExperienceContent() {
   return (
     <>
       <Navbar />
-      <JourneyProgress />
-      <main>
+      <main className="site-main">
         <JourneySectionGate sectionId="home">
           <Hero />
         </JourneySectionGate>

@@ -2,7 +2,12 @@ import { motion } from 'framer-motion'
 import { ExternalLink, Music, Pause, Play, Settings2, Volume2, VolumeX } from 'lucide-react'
 import { useState } from 'react'
 import { youtubeMusic } from '../data/birthdayData'
-import { useYouTubePlayer, YOUTUBE_MOUNT_ID } from '../hooks/useYouTubePlayer'
+import {
+  kickPlaybackFromUserGesture,
+  useYouTubePlayer,
+  YOUTUBE_MOUNT_ID,
+} from '../hooks/useYouTubePlayer'
+import { onMusicTouchStart } from '../utils/bindMusicGesture'
 
 function SoundWaves() {
   return (
@@ -37,6 +42,7 @@ export default function MusicPlayer({ showFloatingControls = true }) {
     loading,
     embedFailed,
     volume,
+    audible,
     toggle,
     setVolume,
     mute,
@@ -56,8 +62,12 @@ export default function MusicPlayer({ showFloatingControls = true }) {
       return
     }
     if (!ready) return
+    if (!audible) {
+      kickPlaybackFromUserGesture()
+      setMuted(false)
+      return
+    }
     toggle()
-    if (!playing) setMuted(false)
   }
 
   const handleVolumeChange = (value) => {
@@ -79,7 +89,7 @@ export default function MusicPlayer({ showFloatingControls = true }) {
   return (
     <>
       <div
-        className="pointer-events-none fixed -left-[9999px] top-0 h-px w-px overflow-hidden opacity-0"
+        className="yt-player-mount pointer-events-none fixed bottom-0 left-0 z-0 overflow-hidden opacity-[0.02]"
         aria-hidden
       >
         <div id={YOUTUBE_MOUNT_ID} title="YouTube background player" />
@@ -87,12 +97,27 @@ export default function MusicPlayer({ showFloatingControls = true }) {
 
       {showFloatingControls && (
         <motion.div
-          className="fixed bottom-6 right-6 z-50 flex flex-col items-end gap-2"
+          className="music-floating-controls fixed z-50 flex flex-col items-end gap-2"
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.6 }}
         >
-          {playing && !embedFailed && (
+          {ready && !audible && !embedFailed && (
+            <motion.button
+              type="button"
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              onTouchStart={onMusicTouchStart}
+              onClick={handleMainClick}
+              className="glass-card mb-1 max-w-[11rem] rounded-full px-3 py-2 text-left sm:max-w-none"
+            >
+              <span className="text-[10px] font-semibold tracking-wide text-gold uppercase">
+                Tap for music 🎵
+              </span>
+            </motion.button>
+          )}
+
+          {playing && audible && !embedFailed && (
             <motion.div
               initial={{ opacity: 0, x: 8 }}
               animate={{ opacity: 1, x: 0 }}
@@ -171,6 +196,7 @@ export default function MusicPlayer({ showFloatingControls = true }) {
 
             <motion.button
               type="button"
+              onTouchStart={onMusicTouchStart}
               onClick={handleMainClick}
               disabled={loading && !embedFailed && !ready}
               className="relative flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-gold-light to-gold text-bg-primary shadow-[0_8px_28px_rgba(212,175,55,0.35)] disabled:opacity-70"

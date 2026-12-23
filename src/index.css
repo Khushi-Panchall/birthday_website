@@ -30,15 +30,22 @@ html {
 body {
   margin: 0;
   min-height: 100vh;
+  min-height: 100dvh;
   background-color: #050505;
   color: #ffffff;
   font-family: var(--font-sans);
   overflow-x: hidden;
+  -webkit-tap-highlight-color: transparent;
 }
 
 #root {
   width: 100%;
   min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.site-main > *:not(#home) {
+  scroll-margin-top: calc(4.5rem + env(safe-area-inset-top, 0));
 }
 
 .font-display {
@@ -64,14 +71,30 @@ body {
   border: 1px solid rgba(212, 175, 55, 0.22);
 }
 
+.site-header {
+  padding-top: env(safe-area-inset-top, 0);
+}
+
+.music-floating-controls {
+  right: max(1rem, env(safe-area-inset-right, 0));
+  bottom: max(1.25rem, env(safe-area-inset-bottom, 0));
+}
+
+.yt-player-mount {
+  width: 200px;
+  height: 200px;
+  clip-path: inset(75%);
+}
+
 .btn-premium {
   position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  padding: 0.875rem 2rem;
-  font-size: 0.75rem;
+  min-height: 44px;
+  padding: 0.875rem 1.5rem;
+  font-size: 0.7rem;
   font-weight: 600;
   letter-spacing: 0.2em;
   text-transform: uppercase;
@@ -122,12 +145,25 @@ body {
 }
 
 .section-padding {
-  padding: 5rem 1.25rem;
+  padding: 4.5rem 1rem;
+  padding-left: max(1rem, env(safe-area-inset-left, 0));
+  padding-right: max(1rem, env(safe-area-inset-right, 0));
+}
+
+@media (min-width: 640px) {
+  .section-padding {
+    padding: 5rem 1.25rem;
+  }
 }
 
 @media (min-width: 768px) {
   .section-padding {
     padding: 7rem 2rem;
+  }
+
+  .btn-premium {
+    padding: 0.875rem 2rem;
+    font-size: 0.75rem;
   }
 }
 

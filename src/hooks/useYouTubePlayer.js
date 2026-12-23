@@ -88,12 +88,38 @@ function configureIframe(player) {
     if (iframe) {
       iframe.setAttribute(
         'allow',
-        'autoplay; encrypted-media; accelerometer; gyroscope; picture-in-picture',
+        'autoplay; encrypted-media; accelerometer; gyroscope; picture-in-picture; web-share',
       )
       iframe.setAttribute('allowfullscreen', '')
+      iframe.setAttribute('playsinline', '1')
+      iframe.setAttribute('webkit-playsinline', '1')
+      iframe.setAttribute('referrerpolicy', 'origin')
     }
   } catch (err) {
     console.warn(`${LOG} could not set iframe allow attribute`, err)
+  }
+}
+
+/** Call synchronously inside touch/click handlers (required on Android Chrome). */
+export function kickPlaybackFromUserGesture() {
+  const YT = window.YT
+  if (!sharedPlayer || !sharedReady || !YT) {
+    pendingGestureKick = true
+    console.info(`${LOG} gesture kick queued (player not ready yet)`)
+    return false
+  }
+
+  try {
+    configureIframe(sharedPlayer)
+    startAudiblePlayback(sharedPlayer)
+    audibleConfirmed = true
+    removeGestureUnlockListeners()
+    emitSync({ playing: true, audible: true, loading: false, volume: 70 })
+    console.info(`${LOG} playback kicked from user gesture`)
+    return true
+  } catch (err) {
+    console.error(`${LOG} gesture kick failed`, err)
+    return false
   }
 }
 
@@ -104,7 +130,19 @@ function startAudiblePlayback(player) {
 }
 
 let gestureHandlerRef = null
-const GESTURE_EVENTS = ['pointerdown', 'click', 'touchstart', 'keydown']
+let pendingGestureKick = false
+const GESTURE_EVENTS = [
+  'touchstart',
+  'touchend',
+  'pointerdown',
+  'click',
+  'keydown',
+]
+
+function isAndroidDevice() {
+  if (typeof navigator === 'undefined') return false
+  return /Android/i.test(navigator.userAgent)
+}
 
 function removeGestureUnlockListeners() {
   if (!gestureHandlerRef) return
@@ -125,37 +163,12 @@ function attachGestureUnlock(player, YT) {
       removeGestureUnlockListeners()
       return
     }
-
-    try {
-      startAudiblePlayback(sharedPlayer)
-    } catch (err) {
-      console.error(`${LOG} gesture playback call failed`, err)
-      return
-    }
-
-    window.setTimeout(() => {
-      if (isAudiblePlayback(sharedPlayer, YT)) {
-        audibleConfirmed = true
-        console.info(`${LOG} audible playback started (user gesture)`)
-        emitSync({ playing: true, audible: true, loading: false, volume: 70 })
-        removeGestureUnlockListeners()
-      } else {
-        const state = getPlayerStateSafe(sharedPlayer)
-        let muted = true
-        try {
-          muted = sharedPlayer.isMuted()
-        } catch {
-          /* ignore */
-        }
-        console.warn(
-          `${LOG} gesture fired but audible playback not confirmed (state=${state}, muted=${muted})`,
-        )
-      }
-    }, 400)
+    kickPlaybackFromUserGesture()
   }
 
   GESTURE_EVENTS.forEach((ev) => {
-    window.addEventListener(ev, gestureHandlerRef, { capture: true, passive: true })
+    const passive = ev !== 'touchstart' && ev !== 'touchend'
+    window.addEventListener(ev, gestureHandlerRef, { capture: true, passive })
   })
 }
 
@@ -163,9 +176,26 @@ async function runAutoplayRoutine(player, YT) {
   if (autoplayRoutineStarted) return
   autoplayRoutineStarted = true
 
-  console.info(`${LOG} player ready — attempting audible autoplay`)
+  const onAndroid = isAndroidDevice()
+  console.info(
+    `${LOG} player ready — attempting autoplay (android=${onAndroid})`,
+  )
 
   try {
+    if (onAndroid) {
+      player.mute()
+      player.setVolume(70)
+      player.playVideo()
+      await wait(500)
+      const mutedState = getPlayerStateSafe(player)
+      if (isPlayingState(mutedState, YT)) {
+        console.info(`${LOG} Android: muted playback started (needs tap for sound)`)
+        emitSync({ playing: true, audible: false, loading: false })
+      }
+      attachGestureUnlock(player, YT)
+      return
+    }
+
     startAudiblePlayback(player)
     await wait(900)
 
@@ -280,6 +310,7 @@ export function useYouTubePlayer() {
         console.info(`${LOG} creating YouTube player for video ${youtubeMusic.videoId}`)
 
         sharedPlayer = new YT.Player(YOUTUBE_MOUNT_ID, {
+          host: 'https://www.youtube.com',
           videoId: youtubeMusic.videoId,
           width: '200',
           height: '200',
@@ -293,6 +324,7 @@ export function useYouTubePlayer() {
             rel: 0,
             playsinline: 1,
             origin: window.location.origin,
+            iv_load_policy: 3,
           },
           events: {
             onReady: (event) => {
@@ -302,7 +334,10 @@ export function useYouTubePlayer() {
               event.target.setVolume(70)
 
               console.info(`${LOG} onReady — origin ${window.location.origin}`)
-              if (!autoplayRoutineStarted) {
+              if (pendingGestureKick) {
+                pendingGestureKick = false
+                kickPlaybackFromUserGesture()
+              } else if (!autoplayRoutineStarted) {
                 runAutoplayRoutine(event.target, YT)
               }
 
@@ -370,19 +405,31 @@ export function useYouTubePlayer() {
     }
   }, [])
 
-  const play = useCallback(() => {
-    if (!sharedPlayer || !sharedReady) return false
-    try {
-      startAudiblePlayback(sharedPlayer)
-      audibleConfirmed = true
-      removeGestureUnlockListeners()
-      return true
-    } catch (err) {
-      console.error(`${LOG} manual play failed`, err)
-      setEmbedFailed(true)
-      return false
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible' || !sharedPlayer || !sharedReady) {
+        return
+      }
+      const YT = window.YT
+      if (!YT) return
+      const state = getPlayerStateSafe(sharedPlayer)
+      if (!isPlayingState(state, YT)) {
+        try {
+          if (audibleConfirmed) startAudiblePlayback(sharedPlayer)
+          else {
+            sharedPlayer.mute()
+            sharedPlayer.playVideo()
+          }
+        } catch {
+          /* ignore */
+        }
+      }
     }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
   }, [])
+
+  const play = useCallback(() => kickPlaybackFromUserGesture(), [])
 
   const pause = useCallback(() => {
     if (!sharedPlayer || !sharedReady) return

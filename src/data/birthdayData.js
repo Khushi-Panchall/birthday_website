@@ -50,6 +50,7 @@ export const navLinks = [
 
 export const personalGiftMessage = {
   heading: 'ONE LAST THING, DHRUV...',
+  oneMoreThingButton: 'One More Thing',
   lines: [
     'Your birthday gift is already ready! 🎁',
     "But there's a small catch...",

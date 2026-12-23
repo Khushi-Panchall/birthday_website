@@ -10,6 +10,7 @@ import {
 import {
   JOURNEY_LAST_STEP,
   journeySteps,
+  lastAccessibleSection,
   lastSectionForStep,
   navIdToPrimarySection,
   nextSectionAfter,
@@ -32,8 +33,8 @@ function scrollToId(sectionId, behavior = 'smooth') {
   }
 }
 
-function getMaxScrollY(maxUnlockedStep) {
-  const lastId = lastSectionForStep(maxUnlockedStep)
+function getMaxScrollY(maxUnlockedStep, finalSurpriseRevealed) {
+  const lastId = lastAccessibleSection(maxUnlockedStep, finalSurpriseRevealed)
   const el = document.getElementById(lastId)
   if (!el) return 0
   const bottom = el.getBoundingClientRect().bottom + window.scrollY
@@ -44,21 +45,31 @@ function getMaxScrollY(maxUnlockedStep) {
 export function JourneyProvider({ children }) {
   const [maxUnlockedStep, setMaxUnlockedStep] = useState(0)
   const [currentStep, setCurrentStep] = useState(0)
+  const [finalSurpriseRevealed, setFinalSurpriseRevealed] = useState(false)
   const maxUnlockedRef = useRef(0)
   const pendingScrollRef = useRef(null)
+  const finalRevealedRef = useRef(false)
   maxUnlockedRef.current = maxUnlockedStep
+  finalRevealedRef.current = finalSurpriseRevealed
 
   const isSectionUnlocked = useCallback(
-    (sectionId) => sectionToStep(sectionId) <= maxUnlockedStep,
-    [maxUnlockedStep],
+    (sectionId) => {
+      const step = sectionToStep(sectionId)
+      if (step > maxUnlockedStep) return false
+      if (sectionId === 'final-surprise' && !finalSurpriseRevealed) return false
+      return true
+    },
+    [maxUnlockedStep, finalSurpriseRevealed],
   )
 
   const isNavUnlocked = useCallback(
     (navId) => {
       const step = journeySteps.find((s) => s.navId === navId)?.step ?? 0
-      return step <= maxUnlockedStep
+      if (step > maxUnlockedStep) return false
+      if (navId === 'final-surprise' && !finalSurpriseRevealed) return false
+      return true
     },
-    [maxUnlockedStep],
+    [maxUnlockedStep, finalSurpriseRevealed],
   )
 
   const goToSection = useCallback(
@@ -111,6 +122,15 @@ export function JourneyProvider({ children }) {
     [unlockStep],
   )
 
+  const revealFinalSurprise = useCallback(() => {
+    if (maxUnlockedRef.current < 5) return
+    setFinalSurpriseRevealed(true)
+    finalRevealedRef.current = true
+    pendingScrollRef.current = 'final-surprise'
+    setCurrentStep(5)
+    window.history.pushState({ journeyStep: 5 }, '', '#final-surprise')
+  }, [])
+
   useEffect(() => {
     const target = pendingScrollRef.current
     if (!target) return undefined
@@ -133,7 +153,31 @@ export function JourneyProvider({ children }) {
       window.clearInterval(id)
       window.clearTimeout(timeout)
     }
-  }, [maxUnlockedStep])
+  }, [maxUnlockedStep, finalSurpriseRevealed])
+
+  useEffect(() => {
+    if (!finalSurpriseRevealed || pendingScrollRef.current !== 'final-surprise') {
+      return undefined
+    }
+    const tryScroll = () => {
+      const el = document.getElementById('final-surprise')
+      if (el) {
+        pendingScrollRef.current = null
+        scrollToId('final-surprise')
+        return true
+      }
+      return false
+    }
+    if (tryScroll()) return undefined
+    const id = window.setInterval(() => {
+      if (tryScroll()) window.clearInterval(id)
+    }, 32)
+    const timeout = window.setTimeout(() => window.clearInterval(id), 2000)
+    return () => {
+      window.clearInterval(id)
+      window.clearTimeout(timeout)
+    }
+  }, [finalSurpriseRevealed])
 
   useEffect(() => {
     if (maxUnlockedStep === 0) {
@@ -152,7 +196,7 @@ export function JourneyProvider({ children }) {
         e.preventDefault()
         return
       }
-      const maxY = getMaxScrollY(maxUnlockedRef.current)
+      const maxY = getMaxScrollY(maxUnlockedRef.current, finalRevealedRef.current)
       if (window.scrollY >= maxY - 2 && e.deltaY > 0) e.preventDefault()
     }
 
@@ -167,7 +211,7 @@ export function JourneyProvider({ children }) {
         e.preventDefault()
         return
       }
-      const maxY = getMaxScrollY(maxUnlockedRef.current)
+      const maxY = getMaxScrollY(maxUnlockedRef.current, finalRevealedRef.current)
       if (window.scrollY >= maxY - 4) e.preventDefault()
     }
 
@@ -176,7 +220,7 @@ export function JourneyProvider({ children }) {
         if (window.scrollY !== 0) window.scrollTo(0, 0)
         return
       }
-      const maxY = getMaxScrollY(maxUnlockedRef.current)
+      const maxY = getMaxScrollY(maxUnlockedRef.current, finalRevealedRef.current)
       if (window.scrollY > maxY) window.scrollTo({ top: maxY, behavior: 'auto' })
     }
 
@@ -203,7 +247,7 @@ export function JourneyProvider({ children }) {
       document.documentElement.style.overflow = ''
       document.body.style.overflow = ''
     }
-  }, [maxUnlockedStep])
+  }, [maxUnlockedStep, finalSurpriseRevealed])
 
   useEffect(() => {
     const syncFromScroll = () => {
@@ -220,7 +264,7 @@ export function JourneyProvider({ children }) {
     window.addEventListener('scroll', syncFromScroll, { passive: true })
     syncFromScroll()
     return () => window.removeEventListener('scroll', syncFromScroll)
-  }, [isSectionUnlocked, maxUnlockedStep])
+  }, [isSectionUnlocked, maxUnlockedStep, finalSurpriseRevealed])
 
   useEffect(() => {
     const onPop = () => {
@@ -240,10 +284,13 @@ export function JourneyProvider({ children }) {
           '',
           `#${stepToNavId(maxUnlockedRef.current)}`,
         )
-        goToSection(lastSectionForStep(maxUnlockedRef.current), {
-          behavior: 'auto',
-          updateHash: false,
-        })
+        goToSection(
+          lastAccessibleSection(maxUnlockedRef.current, finalRevealedRef.current),
+          {
+            behavior: 'auto',
+            updateHash: false,
+          },
+        )
       }
     }
     window.addEventListener('popstate', onPop)
@@ -266,6 +313,8 @@ export function JourneyProvider({ children }) {
       isNavUnlocked,
       celebrate,
       advanceFromSection,
+      revealFinalSurprise,
+      finalSurpriseRevealed,
       navigateToNav,
       goToSection,
     }),
@@ -276,6 +325,8 @@ export function JourneyProvider({ children }) {
       isNavUnlocked,
       celebrate,
       advanceFromSection,
+      revealFinalSurprise,
+      finalSurpriseRevealed,
       navigateToNav,
       goToSection,
     ],

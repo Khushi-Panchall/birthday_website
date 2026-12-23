@@ -1,6 +1,7 @@
 import { motion } from 'framer-motion'
 import { useState } from 'react'
 import { partyMessage } from '../data/birthdayData'
+import { onMusicTouchStart } from '../utils/bindMusicGesture'
 import { fireGoldConfetti } from '../utils/confetti'
 import ParticleBackground from './ParticleBackground'
 
@@ -58,6 +59,7 @@ export default function PartyMessage() {
         <motion.button
           type="button"
           className="btn-premium"
+          onTouchStart={onMusicTouchStart}
           onClick={handleParty}
           whileHover={{ scale: 1.03 }}
           whileTap={{ scale: 0.98 }}

@@ -1,6 +1,7 @@
 import { motion } from 'framer-motion'
 import { siteConfig } from '../data/birthdayData'
 import { useJourney } from '../context/JourneyContext'
+import { onMusicTouchStart } from '../utils/bindMusicGesture'
 import ParticleBackground from './ParticleBackground'
 
 export default function Hero() {
@@ -9,7 +10,7 @@ export default function Hero() {
   return (
     <section
       id="home"
-      className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden px-4 pt-24 pb-16 text-center"
+      className="relative flex min-h-[100dvh] flex-col items-center justify-center overflow-hidden px-4 pt-28 pb-20 text-center sm:pt-24 sm:pb-16"
     >
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-bg-primary via-[#0a0a0a] to-bg-secondary" />
       <div className="pointer-events-none absolute top-1/4 left-1/2 h-[480px] w-[480px] -translate-x-1/2 rounded-full bg-gold/5 blur-[120px]" />
@@ -25,7 +26,7 @@ export default function Hero() {
           {siteConfig.projectName}
         </p>
 
-        <h1 className="font-display text-5xl leading-tight tracking-wide sm:text-6xl md:text-7xl lg:text-8xl">
+        <h1 className="font-display text-[2.35rem] leading-tight tracking-wide min-[400px]:text-5xl sm:text-6xl md:text-7xl lg:text-8xl">
           <span className="text-gold-gradient">HEY DHRUV!</span>
         </h1>
 
@@ -45,6 +46,7 @@ export default function Hero() {
         <motion.button
           type="button"
           className="btn-premium mt-4"
+          onTouchStart={onMusicTouchStart}
           onClick={celebrate}
           whileHover={{ scale: 1.02 }}
           whileTap={{ scale: 0.98 }}

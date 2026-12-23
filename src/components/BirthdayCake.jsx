@@ -1,6 +1,7 @@
 import { motion, AnimatePresence } from 'framer-motion'
 import { useEffect, useState } from 'react'
 import { fireGoldConfetti } from '../utils/confetti'
+import { onMusicTouchStart } from '../utils/bindMusicGesture'
 import JourneyContinue from './JourneyContinue'
 
 function Candle({ lit, index }) {
@@ -135,6 +136,7 @@ export default function BirthdayCake({ resetKey }) {
               key="wish-btn"
               type="button"
               className="btn-premium"
+              onTouchStart={onMusicTouchStart}
               onClick={blowCandles}
               whileHover={{ scale: 1.02 }}
               exit={{ opacity: 0 }}

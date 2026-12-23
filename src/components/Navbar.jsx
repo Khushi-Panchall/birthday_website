@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { useJourney } from '../context/JourneyContext'
 import { navLinks, siteConfig } from '../data/birthdayData'
 import { sectionToStep } from '../journey/journeyConfig'
+import { onMusicTouchStart } from '../utils/bindMusicGesture'
 
 const sectionIds = navLinks.map((l) => l.href.replace('#', ''))
 
@@ -75,13 +76,14 @@ export default function Navbar() {
 
   return (
     <header
-      className={`fixed left-0 right-0 top-0 z-50 transition-all duration-300 ${
+      className={`site-header fixed left-0 right-0 top-0 z-50 transition-all duration-300 ${
         scrolled ? 'bg-bg-primary/92 shadow-lg shadow-black/50 backdrop-blur-md' : 'bg-transparent'
       }`}
     >
       <nav className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 md:px-6">
         <button
           type="button"
+          onTouchStart={onMusicTouchStart}
           onClick={handleLogo}
           className="font-display text-base tracking-[0.15em] text-gold md:text-lg"
         >

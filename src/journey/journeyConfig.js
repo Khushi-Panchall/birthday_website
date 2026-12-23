@@ -44,3 +44,9 @@ export function lastSectionForStep(step) {
   const sections = journeySteps[step]?.sections
   return sections?.[sections.length - 1] ?? 'home'
 }
+
+/** Scroll limit before the user taps "One More Thing" on the gift section. */
+export function lastAccessibleSection(step, finalSurpriseRevealed) {
+  if (step === 5 && !finalSurpriseRevealed) return 'gift-message'
+  return lastSectionForStep(step)
+}

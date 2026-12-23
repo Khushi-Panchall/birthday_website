@@ -2,6 +2,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { useEffect, useState } from 'react'
 import { giftRevealMessage } from '../data/birthdayData'
 import { fireGoldBurst } from '../utils/confetti'
+import { onMusicTouchStart } from '../utils/bindMusicGesture'
 import JourneyContinue from './JourneyContinue'
 
 export default function GiftSurprise({ resetKey }) {
@@ -104,6 +105,7 @@ export default function GiftSurprise({ resetKey }) {
               key="unwrap"
               type="button"
               className="btn-premium"
+              onTouchStart={onMusicTouchStart}
               onClick={unwrap}
               disabled={opening}
               initial={{ opacity: 1 }}
