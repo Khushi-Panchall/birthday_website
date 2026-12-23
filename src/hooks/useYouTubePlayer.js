@@ -246,7 +246,7 @@ export function nudgeMusicFromSectionTouch() {
 function markYouTubeMountForInApp() {
   if (!prefersPostMessageYouTubeEmbed()) return
   document
-    .querySelector('[data-yt-mount-wrapper]')
+    .querySelector('[data-music-mount-wrapper]')
     ?.classList.add('yt-mount-in-app')
 }
 
