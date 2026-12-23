@@ -94,12 +94,21 @@ body {
 }
 
 .yt-player-mount {
+  position: fixed;
+  bottom: 0;
+  left: 0;
   width: 200px;
   height: 200px;
-  max-width: 1px;
-  max-height: 1px;
+  overflow: hidden;
   opacity: 0.01;
+  pointer-events: none;
+  z-index: 0;
   transform: translateZ(0);
+}
+
+.yt-player-mount iframe {
+  width: 200px !important;
+  height: 200px !important;
 }
 
 @supports (-webkit-touch-callout: none) {

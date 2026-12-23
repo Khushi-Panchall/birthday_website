@@ -1,13 +1,15 @@
 import { motion } from 'framer-motion'
 import { ExternalLink, Music, Pause, Play, Settings2, Volume2, VolumeX } from 'lucide-react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { youtubeMusic } from '../data/birthdayData'
 import {
-  kickPlaybackFromUserGesture,
+  getIsMusicPlaying,
+  pausePlayback,
+  resumeFromUserGesture,
   useYouTubePlayer,
   YOUTUBE_MOUNT_ID,
 } from '../hooks/useYouTubePlayer'
-import { onMusicTouchStart } from '../utils/bindMusicGesture'
+import { isMobileBrowser } from '../utils/device'
 
 function SoundWaves() {
   return (
@@ -43,7 +45,6 @@ export default function MusicPlayer({ showFloatingControls = true }) {
     embedFailed,
     volume,
     audible,
-    toggle,
     setVolume,
     mute,
     unmute,
@@ -51,28 +52,40 @@ export default function MusicPlayer({ showFloatingControls = true }) {
 
   const [expanded, setExpanded] = useState(false)
   const [muted, setMuted] = useState(false)
+  const skipNextClickRef = useRef(false)
 
   const openOnYouTube = () => {
     window.open(youtubeMusic.watchUrl, '_blank', 'noopener,noreferrer')
   }
 
   const handleMainClick = () => {
+    if (skipNextClickRef.current) {
+      skipNextClickRef.current = false
+      return
+    }
     if (embedFailed) {
       openOnYouTube()
       return
     }
     if (!ready) return
-    if (playing && !audible) {
-      kickPlaybackFromUserGesture()
-      setMuted(false)
+    if (getIsMusicPlaying()) {
+      pausePlayback()
       return
     }
-    if (!playing) {
-      kickPlaybackFromUserGesture()
-      setMuted(false)
-      return
-    }
-    toggle()
+    resumeFromUserGesture()
+    setMuted(false)
+  }
+
+  /** Mobile: start/resume inside the touch gesture (never on pause). */
+  const handleControlTouchStart = () => {
+    if (embedFailed || !ready || getIsMusicPlaying()) return
+    if (!isMobileBrowser()) return
+    skipNextClickRef.current = true
+    resumeFromUserGesture()
+    setMuted(false)
+    window.setTimeout(() => {
+      skipNextClickRef.current = false
+    }, 400)
   }
 
   const handleVolumeChange = (value) => {
@@ -96,7 +109,7 @@ export default function MusicPlayer({ showFloatingControls = true }) {
       <div
         className="yt-player-mount pointer-events-none fixed bottom-0 left-0 z-0 overflow-hidden"
         aria-hidden
-        allow="autoplay; encrypted-media"
+        allow="autoplay; encrypted-media; picture-in-picture"
       >
         <div id={YOUTUBE_MOUNT_ID} title="YouTube background player" />
       </div>
@@ -108,7 +121,7 @@ export default function MusicPlayer({ showFloatingControls = true }) {
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.6 }}
         >
-          {playing && !embedFailed && (
+          {ready && playing && !loading && !embedFailed && (
             <motion.div
               initial={{ opacity: 0, x: 8 }}
               animate={{ opacity: 1, x: 0 }}
@@ -116,7 +129,7 @@ export default function MusicPlayer({ showFloatingControls = true }) {
             >
               <SoundWaves />
               <span className="text-[10px] font-semibold tracking-wider text-gold uppercase">
-                Now playing 🎵
+                {audible ? 'Now playing 🎵' : 'Tap anywhere for sound 🎵'}
               </span>
             </motion.div>
           )}
@@ -187,7 +200,7 @@ export default function MusicPlayer({ showFloatingControls = true }) {
 
             <motion.button
               type="button"
-              onTouchStart={onMusicTouchStart}
+              onTouchStart={handleControlTouchStart}
               onClick={handleMainClick}
               disabled={loading && !embedFailed && !ready}
               className="relative flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-gold-light to-gold text-bg-primary shadow-[0_8px_28px_rgba(212,175,55,0.35)] disabled:opacity-70"
@@ -209,10 +222,18 @@ export default function MusicPlayer({ showFloatingControls = true }) {
                 transition={
                   playing
                     ? { duration: 4, repeat: Infinity, ease: 'linear' }
-                    : {}
+                    : { duration: 0.3 }
                 }
                 className="flex items-center justify-center"
               >
+                {playing && (
+                  <motion.span
+                    className="absolute inset-0 rounded-full border border-gold/25"
+                    animate={{ scale: [1, 1.08, 1], opacity: [0.35, 0.15, 0.35] }}
+                    transition={{ duration: 2, repeat: Infinity, ease: 'easeInOut' }}
+                    aria-hidden
+                  />
+                )}
                 {embedFailed ? (
                   <ExternalLink size={20} className="text-bg-primary" />
                 ) : playing ? (

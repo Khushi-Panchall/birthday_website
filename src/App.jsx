@@ -13,7 +13,10 @@ import Navbar from './components/Navbar'
 import PartyMessage from './components/PartyMessage'
 import Preloader from './components/Preloader'
 import { JourneyProvider, useJourney } from './context/JourneyContext'
-import { notifyExperienceStarted } from './hooks/useYouTubePlayer'
+import {
+  bootstrapYouTubeMusicEarly,
+  notifyExperienceStarted,
+} from './hooks/useYouTubePlayer'
 
 function ExperienceContent() {
   const { isSectionUnlocked } = useJourney()
@@ -52,6 +55,12 @@ function ExperienceContent() {
 
 function App() {
   const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    bootstrapYouTubeMusicEarly().catch((err) => {
+      console.warn('[DhruvMusic] early API bootstrap failed', err)
+    })
+  }, [])
 
   const finishPreloader = () => {
     setLoading(false)
