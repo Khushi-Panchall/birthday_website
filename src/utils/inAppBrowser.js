@@ -30,6 +30,12 @@ export function isInAppBrowser() {
   return getInAppBrowserLabel() !== null
 }
 
+/** Instagram/Facebook often block youtube.com/iframe_api — use embed postMessage instead. */
+export function prefersPostMessageYouTubeEmbed() {
+  const label = getInAppBrowserLabel()
+  return label === 'instagram' || label === 'facebook' || label === 'snapchat'
+}
+
 export function inAppBrowserDisplayName(label) {
   const map = {
     instagram: 'Instagram',
