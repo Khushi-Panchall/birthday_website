@@ -121,6 +121,7 @@ export function createPostMessageYouTubePlayer(mountEl, { onStateChange, onReady
   function navigateEmbed({ autoplay = 0, mute = 1, start = 0 } = {}) {
     const frame = ensureIframe()
     muted = mute === 1
+    playerState = PM_PLAYER_STATE.BUFFERING
     frame.src = buildYouTubeEmbedSrc({ autoplay, mute, start })
   }
 

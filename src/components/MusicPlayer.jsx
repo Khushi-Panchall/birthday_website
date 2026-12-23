@@ -21,7 +21,7 @@ import {
   inAppBrowserDisplayName,
   prefersPostMessageYouTubeEmbed,
 } from '../utils/inAppBrowser'
-import { isMobileBrowser } from '../utils/device'
+import { isAndroidDevice, isMobileBrowser } from '../utils/device'
 
 function SoundWaves() {
   return (
@@ -133,7 +133,7 @@ export default function MusicPlayer({ showFloatingControls = true }) {
     } else {
       startFromUserTap()
     }
-    if (e?.cancelable) e.preventDefault()
+    if (e?.cancelable && !isAndroidDevice()) e.preventDefault()
     window.setTimeout(() => {
       skipNextClickRef.current = false
     }, 450)

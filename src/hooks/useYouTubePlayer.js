@@ -5,8 +5,10 @@ import {
   isIOSDevice,
   isMobileBrowser,
 } from '../utils/device'
+import { recordMusicDiag } from '../music/musicDiagnostics'
 import {
   getInAppBrowserLabel,
+  isAndroidInstagramInApp,
   isInAppBrowser,
   prefersPostMessageYouTubeEmbed,
 } from '../utils/inAppBrowser'
@@ -42,6 +44,7 @@ let postTapVerifyTimer = null
 let playerMode = 'api'
 let userAttemptedPlayback = false
 let postMessageResumeSeconds = 0
+let diagTapCount = 0
 const syncSubscribers = new Set()
 const inAppLabelAtInit =
   typeof navigator !== 'undefined' ? getInAppBrowserLabel() : null
@@ -91,6 +94,41 @@ function getYTNamespace() {
     return { PlayerState: PM_PLAYER_STATE }
   }
   return typeof window !== 'undefined' ? window.YT : null
+}
+
+function isPlaybackLikelyActive(YT) {
+  if (!sharedPlayer || !sharedReady || !YT) return false
+  const state = getPlayerStateSafe(sharedPlayer)
+  if (isAudiblePlayback(sharedPlayer, YT)) return true
+  if (isPlayingState(state, YT)) return true
+  return state === YT.PlayerState.BUFFERING
+}
+
+function syncDiagnostics(extra = {}) {
+  const YT = getYTNamespace()
+  const state =
+    sharedPlayer && sharedReady && YT ? getPlayerStateSafe(sharedPlayer) : null
+  recordMusicDiag({
+    playerMode,
+    playerReady: sharedReady,
+    audioSource: 'youtube-embed',
+    apiStatus:
+      playerMode === 'postmessage'
+        ? 'skipped-iframe-api'
+        : window.YT?.Player
+          ? 'loaded'
+          : 'not-loaded',
+    playerState: state != null && YT ? stateLabel(state, YT) : 'unknown',
+    muted:
+      sharedPlayer && typeof sharedPlayer.isMuted === 'function'
+        ? String(sharedPlayer.isMuted())
+        : 'unknown',
+    audible:
+      sharedPlayer && YT ? isAudiblePlayback(sharedPlayer, YT) : false,
+    embedFailed: embedFailedSync(),
+    playbackFailedInApp: playbackFailedInAppSync(),
+    ...extra,
+  })
 }
 
 let embedFailedFlag = false
@@ -233,14 +271,32 @@ export function playMusicFromUserGestureSync() {
   userAttemptedPlayback = true
   userPausedByUser = false
   emitSync({ userPlayPending: true, playbackFailedInApp: false })
+  diagTapCount += 1
+  recordMusicDiag({
+    tapCount: diagTapCount,
+    lastTapAt: new Date().toISOString(),
+    event: 'user tap play (sync)',
+  })
 
   if (prefersPostMessageYouTubeEmbed() && (!sharedReady || !sharedPlayer)) {
     pendingGestureKick = true
+    recordMusicDiag({
+      event: 'tap before player ready',
+      lastPlaybackRequest: 'waiting-init',
+    })
     void ensurePlayerInitialized().then(() => {
-      if (pendingGestureKick) {
-        pendingGestureKick = false
-        playMusicFromUserGestureSync()
+      syncDiagnostics()
+      if (!pendingGestureKick) return
+      pendingGestureKick = false
+      if (isAndroidDevice()) {
+        emitSync({ userPlayPending: false, needsTapToPlay: true })
+        recordMusicDiag({
+          event: 'android: tap again — ready now',
+          lastPlaybackRequest: 'needs-second-tap',
+        })
+        return
       }
+      playMusicFromUserGestureSync()
     })
     return false
   }
@@ -255,6 +311,10 @@ export function playMusicFromUserGestureSync() {
     postMessageResumeSeconds || sharedPlayer.getPlaybackSeconds?.() || 0
 
   log('sync play from user gesture', { mode: playerMode, resumeAt })
+  recordMusicDiag({
+    lastPlaybackRequest: `sync-play@${resumeAt}s`,
+    event: `playback request mode=${playerMode}`,
+  })
 
   if (playerMode === 'postmessage') {
     const state = getPlayerStateSafe(sharedPlayer)
@@ -307,6 +367,7 @@ function refreshPlayerSync() {
   if (experienceStarted) {
     window.setTimeout(() => updatePlaybackHints(), 0)
   }
+  syncDiagnostics()
   return playing
 }
 
@@ -480,43 +541,61 @@ async function tryPromoteToAudible(player, YT, reason) {
 
 function schedulePostTapPlaybackVerify() {
   if (postTapVerifyTimer) window.clearTimeout(postTapVerifyTimer)
-  postTapVerifyTimer = window.setTimeout(() => {
+  const checkpoints = isAndroidInstagramInApp()
+    ? [3500, 7000, 10500]
+    : isInAppBrowser()
+      ? [2200, 5000, 8000]
+      : [1800, 4000]
+
+  let step = 0
+  const runCheck = () => {
     postTapVerifyTimer = null
     const YT = getYTNamespace()
     if (!sharedPlayer || !sharedReady || !YT || userPausedByUser) return
-    if (isLivePlayerPlaying() || isAudiblePlayback(sharedPlayer, YT)) {
+
+    if (isPlaybackLikelyActive(YT)) {
+      if (isAudiblePlayback(sharedPlayer, YT)) audibleConfirmed = true
       emitSync({ playbackFailedInApp: false, userPlayPending: false })
+      recordMusicDiag({
+        verifyOutcome: `ok@${checkpoints[step]}ms`,
+        event: 'verify: playback active',
+      })
+      syncDiagnostics()
       updatePlaybackHints()
       return
     }
-    logWarn('playback did not start after user tap')
-    if (playerMode === 'postmessage' && sharedPlayer?.playAudibleFromGesture) {
-      const pos = sharedPlayer.getPlaybackSeconds?.() ?? postMessageResumeSeconds
-      log('postMessage embed reload retry', pos)
-      sharedPlayer.playAudibleFromGesture(pos)
-      window.setTimeout(() => {
-        if (userPausedByUser) return
-        if (isLivePlayerPlaying() || isAudiblePlayback(sharedPlayer, YT)) {
-          emitSync({ playbackFailedInApp: false, userPlayPending: false })
-          audibleConfirmed = isAudiblePlayback(sharedPlayer, YT)
-          refreshPlayerSync()
-          updatePlaybackHints()
-          return
-        }
-        emitSync({
-          userPlayPending: false,
-          playbackFailedInApp: isInAppBrowser() && userAttemptedPlayback,
-        })
-        updatePlaybackHints()
-      }, 2200)
+
+    if (step < checkpoints.length - 1) {
+      step += 1
+      recordMusicDiag({
+        verifyOutcome: `waiting@${checkpoints[step - 1]}ms`,
+        event: `verify: still loading (${step}/${checkpoints.length})`,
+      })
+      postTapVerifyTimer = window.setTimeout(
+        runCheck,
+        checkpoints[step] - checkpoints[step - 1],
+      )
       return
     }
+
+    logWarn('playback did not start after user tap (final verify)')
+    recordMusicDiag({
+      verifyOutcome: 'failed-final',
+      event: 'verify: marked in-app failure',
+    })
     emitSync({
       userPlayPending: false,
       playbackFailedInApp: isInAppBrowser() && userAttemptedPlayback,
     })
+    syncDiagnostics()
     updatePlaybackHints()
-  }, isInAppBrowser() ? 2200 : 1800)
+  }
+
+  recordMusicDiag({
+    verifyOutcome: 'scheduled',
+    event: `verify: checkpoints ${checkpoints.join(',')}ms`,
+  })
+  postTapVerifyTimer = window.setTimeout(runCheck, checkpoints[0])
 }
 
 export async function resumeFromUserGesture() {
@@ -831,6 +910,11 @@ function handlePlayerError(code) {
   }
   const category = youtubeErrorCategory(code)
   logError('player error code', code, messages[code] || 'unknown', `[${category}]`)
+  recordMusicDiag({
+    youtubeErrorCode: String(code),
+    event: `youtube error ${code} (${category})`,
+  })
+  syncDiagnostics()
   emitSync({
     embedFailed: true,
     playing: false,
@@ -963,7 +1047,7 @@ function createPostMessagePlayerOnce() {
       sharedPlayer = player
       window.setTimeout(() => {
         if (!settled && sharedPlayer) finishReady(sharedPlayer)
-      }, 3500)
+      }, isAndroidInstagramInApp() ? 4800 : 3500)
     } catch (err) {
       playerCreating = false
       reject(err)
@@ -1054,6 +1138,7 @@ function createPlayerOnce(YT) {
           },
           onAutoplayBlocked: () => {
             logWarn('autoplay blocked by browser — trying muted')
+            recordMusicDiag({ autoplayBlocked: true, event: 'onAutoplayBlocked' })
             if (userPausedByUser) return
             emitSync({ needsTapToPlay: true })
             runMutedAutoplay(sharedPlayer, YT).then((ok) => {
@@ -1136,8 +1221,16 @@ function createPlayerOnce(YT) {
   })
 }
 
+let playerInitAttempts = 0
+
 export function ensurePlayerInitialized() {
   if (playerInitPromise) return playerInitPromise
+
+  playerInitAttempts += 1
+  recordMusicDiag({
+    initCount: playerInitAttempts,
+    event: `ensurePlayerInitialized #${playerInitAttempts}`,
+  })
 
   playerInitPromise = (async () => {
     if (prefersPostMessageYouTubeEmbed()) {

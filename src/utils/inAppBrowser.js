@@ -40,6 +40,11 @@ export function isInstagramInApp() {
   return getInAppBrowserLabel() === 'instagram'
 }
 
+export function isAndroidInstagramInApp() {
+  if (typeof navigator === 'undefined') return false
+  return /Android/i.test(navigator.userAgent) && getInAppBrowserLabel() === 'instagram'
+}
+
 export function inAppBrowserDisplayName(label) {
   const map = {
     instagram: 'Instagram',

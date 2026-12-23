@@ -8,6 +8,7 @@ import GiftSurprise from './components/GiftSurprise'
 import Hero from './components/Hero'
 import JourneySectionGate from './components/JourneySectionGate'
 import MemoriesGallery from './components/MemoriesGallery'
+import MusicDiagnosticsPanel from './components/MusicDiagnosticsPanel'
 import MusicPlayer from './components/MusicPlayer'
 import Navbar from './components/Navbar'
 import PartyMessage from './components/PartyMessage'
@@ -75,6 +76,7 @@ function App() {
   return (
     <>
       <MusicPlayer showFloatingControls={!loading} />
+      <MusicDiagnosticsPanel />
 
       <AnimatePresence mode="wait">
         {loading && <Preloader key="preloader" onComplete={finishPreloader} />}
