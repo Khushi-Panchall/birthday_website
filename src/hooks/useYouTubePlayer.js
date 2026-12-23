@@ -63,9 +63,24 @@ function clearAutoplayRetryTimers() {
   autoplayRetryTimers = []
 }
 
+function iframeHasExpectedVideo(el) {
+  const src = el?.querySelector('iframe')?.src ?? ''
+  return src.includes(youtubeMusic.videoId)
+}
+
+function resetSingletonPlayerState() {
+  sharedPlayer = null
+  sharedReady = false
+  playerInitPromise = null
+  playerCreating = false
+  autoplayRoutineStarted = false
+  autoplayAttemptFinished = false
+}
+
 export function pausePlayback() {
   if (!sharedPlayer || !sharedReady) return
   userPausedByUser = true
+  log('user pressed Pause')
   playbackInFlight = false
   clearAutoplayRetryTimers()
   try {
@@ -89,7 +104,10 @@ export function toggleMusicControl() {
   }, 350)
 
   if (!sharedPlayer || !sharedReady || !window.YT) return
-  if (isLivePlayerPlaying()) pausePlayback()
+  const YT = window.YT
+  const live = isLivePlayerPlaying()
+  const audible = live && isAudiblePlayback(sharedPlayer, YT)
+  if (audible) pausePlayback()
   else resumeFromUserGesture()
 }
 
@@ -152,6 +170,7 @@ function loadYouTubeIframeAPI() {
 
     const finish = (YT) => {
       window.clearTimeout(timer)
+      log('YouTube API loaded')
       resolve(YT)
     }
 
@@ -305,6 +324,7 @@ export function resumeFromUserGesture() {
     return false
   }
 
+  log('user pressed Play / resume')
   userPausedByUser = false
 
   try {
@@ -527,7 +547,13 @@ function createPlayerOnce(YT) {
       return
     }
 
-    if (sharedPlayer && sharedReady) {
+    if (el.querySelector('iframe') && !iframeHasExpectedVideo(el)) {
+      logWarn('iframe video mismatch — recreating player for', youtubeMusic.videoId)
+      el.innerHTML = ''
+      resetSingletonPlayerState()
+    }
+
+    if (sharedPlayer && sharedReady && iframeHasExpectedVideo(el)) {
       resolve(sharedPlayer)
       return
     }
@@ -540,7 +566,7 @@ function createPlayerOnce(YT) {
     const mobileAtInit = isMobileBrowser()
     playerCreating = true
 
-    log('create player', youtubeMusic.videoId, youtubeMusic.embedUrl)
+    log('player created — loading', youtubeMusic.videoId)
 
     if (el.querySelector('iframe') && !sharedReady) {
       log('clearing orphan iframe (HMR reset)')
@@ -578,7 +604,7 @@ function createPlayerOnce(YT) {
               /* ignore */
             }
 
-            log('player ready', window.location.origin)
+            log('player ready — playback may be requested', window.location.origin)
 
             if (pendingGestureKick) {
               pendingGestureKick = false
@@ -588,11 +614,7 @@ function createPlayerOnce(YT) {
               scheduleAutoplayRetries()
             } else {
               pendingAutoplayForExperience = true
-              if (isMobileBrowser()) {
-                void runMutedAutoplay(event.target, YT).then((ok) => {
-                  if (ok) refreshPlayerSync()
-                })
-              }
+              log('player ready — waiting for home screen before autoplay')
             }
 
             emitSync({ ready: true, loading: false })
@@ -600,7 +622,7 @@ function createPlayerOnce(YT) {
             resolve(event.target)
           },
           onAutoplayBlocked: () => {
-            logWarn('onAutoplayBlocked — muted retry')
+            logWarn('autoplay blocked by browser — trying muted')
             if (userPausedByUser) return
             runMutedAutoplay(sharedPlayer, YT).then((ok) => {
               if (ok) autoplayAttemptFinished = true
@@ -627,17 +649,30 @@ function createPlayerOnce(YT) {
                 return
               }
               const isAudible = isAudiblePlayback(event.target, YT)
-                if (isAudible) audibleConfirmed = true
-                else if (experienceStarted && !userPausedByUser) {
+              if (isAudible) {
+                audibleConfirmed = true
+                log('playback started (audible)')
+              } else {
+                log('playback started (muted — awaiting user gesture for sound)')
+                if (
+                  experienceStarted &&
+                  !userPausedByUser &&
+                  !isMobileBrowser()
+                ) {
                   void tryPromoteToAudible(event.target, YT, 'onStatePlaying')
                 }
-                emitSync({
-                  playing: true,
-                  loading: false,
-                  audible: isAudible,
-                })
+              }
+              emitSync({
+                playing: true,
+                loading: false,
+                audible: isAudible,
+              })
             } else if (data === YT.PlayerState.BUFFERING) {
-              emitSync({ playing: true, loading: true })
+              emitSync({
+                playing: true,
+                loading: true,
+                audible: isAudiblePlayback(event.target, YT),
+              })
             } else if (
               data === YT.PlayerState.PAUSED ||
               data === YT.PlayerState.ENDED
@@ -698,10 +733,13 @@ export async function startMusicWhenHomeVisible() {
   if (!sharedReady || !sharedPlayer || userPausedByUser) return
 
   pendingAutoplayForExperience = false
+  log('playback requested — home visible')
   await attemptStartPlayback('home-visible')
   if (!audibleConfirmed && sharedPlayer && window.YT) {
     attachGestureUnlock(sharedPlayer, window.YT)
-    void runDesktopAudibleBoost()
+    if (!isMobileBrowser()) {
+      void runDesktopAudibleBoost()
+    }
   }
   scheduleAutoplayRetries()
 }
@@ -730,16 +768,23 @@ async function attemptStartPlayback(reason) {
 
   log('attemptStartPlayback:', reason)
 
+  if (isAndroidDevice() || isIOSDevice()) {
+    if (isLivePlayerPlaying()) {
+      refreshPlayerSync()
+      autoplayAttemptFinished = true
+      if (!audibleConfirmed) attachGestureUnlock(sharedPlayer, YT)
+      return true
+    }
+    autoplayRoutineStarted = true
+    const ok = await runMutedAutoplay(sharedPlayer, YT)
+    autoplayAttemptFinished = ok
+    if (ok && !audibleConfirmed) attachGestureUnlock(sharedPlayer, YT)
+    return ok
+  }
+
   if (isLivePlayerPlaying()) {
     if (!audibleConfirmed) {
-      const promoted = await tryPromoteToAudible(
-        sharedPlayer,
-        YT,
-        `${reason}-already-playing`,
-      )
-      if (!promoted && isMobileBrowser()) {
-        await tryPromoteToAudible(sharedPlayer, YT, `${reason}-retry`)
-      }
+      await tryPromoteToAudible(sharedPlayer, YT, `${reason}-already-playing`)
     }
     refreshPlayerSync()
     autoplayAttemptFinished = true
@@ -748,7 +793,7 @@ async function attemptStartPlayback(reason) {
 
   if (!audibleConfirmed) {
     startAudiblePlayback(sharedPlayer, `${reason} audible-first`, true)
-    await wait(isMobileBrowser() ? 900 : 650)
+    await wait(650)
     if (refreshPlayerSync() && isAudiblePlayback(sharedPlayer, YT)) {
       audibleConfirmed = true
       autoplayAttemptFinished = true
@@ -760,16 +805,14 @@ async function attemptStartPlayback(reason) {
 
   autoplayRoutineStarted = true
 
-  if (!isMobileBrowser()) {
-    for (let i = 0; i < 6; i += 1) {
-      startAudiblePlayback(sharedPlayer, `${reason}-desktop-${i}`, true)
-      await wait(450)
-      if (refreshPlayerSync() && isAudiblePlayback(sharedPlayer, YT)) {
-        audibleConfirmed = true
-        autoplayAttemptFinished = true
-        removeGestureUnlockListeners()
-        return true
-      }
+  for (let i = 0; i < 4; i += 1) {
+    startAudiblePlayback(sharedPlayer, `${reason}-desktop-${i}`, true)
+    await wait(450)
+    if (refreshPlayerSync() && isAudiblePlayback(sharedPlayer, YT)) {
+      audibleConfirmed = true
+      autoplayAttemptFinished = true
+      removeGestureUnlockListeners()
+      return true
     }
   }
 
@@ -793,19 +836,21 @@ function scheduleAutoplayRetries() {
   if (autoplayRetriesScheduled) return
   autoplayRetriesScheduled = true
 
-  const retryDelays = [400, 1200, 2800, 5000]
+  const retryDelays = isMobileBrowser()
+    ? [1500, 4000]
+    : [400, 1200, 2800]
   retryDelays.forEach((ms) => {
     const id = window.setTimeout(async () => {
-      if (userPausedByUser) return
+      if (userPausedByUser || autoplayAttemptFinished) return
       if (isLivePlayerPlaying() && audibleConfirmed) {
-        autoplayAttemptFinished = true
         clearAutoplayRetryTimers()
         return
       }
       if (!sharedPlayer || !sharedReady) return
-      log('home playback retry', ms)
+      log('home playback retry (mobile=', isMobileBrowser(), ')', ms)
       const ok = await attemptStartPlayback(`retry-${ms}`)
-      if (ok && (audibleConfirmed || isLivePlayerPlaying())) {
+      if (ok) {
+        autoplayAttemptFinished = true
         clearAutoplayRetryTimers()
       }
     }, ms)
