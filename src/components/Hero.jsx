@@ -1,7 +1,6 @@
 import { motion } from 'framer-motion'
 import { siteConfig } from '../data/birthdayData'
 import { useJourney } from '../context/JourneyContext'
-import { onMusicTouchStart } from '../utils/bindMusicGesture'
 import ParticleBackground from './ParticleBackground'
 
 export default function Hero() {
@@ -46,7 +45,6 @@ export default function Hero() {
         <motion.button
           type="button"
           className="btn-premium mt-4"
-          onTouchStart={onMusicTouchStart}
           onClick={celebrate}
           whileHover={{ scale: 1.02 }}
           whileTap={{ scale: 0.98 }}

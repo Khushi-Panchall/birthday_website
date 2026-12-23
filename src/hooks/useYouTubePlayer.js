@@ -11,6 +11,9 @@ let sharedReady = false
 let autoplayRoutineStarted = false
 let gestureUnlockAttached = false
 let audibleConfirmed = false
+let experienceStarted = false
+let experiencePlaybackScheduled = false
+let pendingAutoplayForExperience = false
 const syncSubscribers = new Set()
 
 function emitSync(patch) {
@@ -100,6 +103,30 @@ function configureIframe(player) {
   }
 }
 
+function startAudiblePlayback(player) {
+  player.unMute()
+  player.setVolume(70)
+  player.playVideo()
+}
+
+/** Unmute if already playing; otherwise start — never seeks/restarts mid-song. */
+function startOrResumeAudiblePlayback(player, YT) {
+  const state = getPlayerStateSafe(player)
+  if (isPlayingState(state, YT)) {
+    if (isAudiblePlayback(player, YT)) return true
+    player.unMute()
+    player.setVolume(70)
+    audibleConfirmed = true
+    removeGestureUnlockListeners()
+    emitSync({ playing: true, audible: true, loading: false, volume: 70 })
+    console.info(`${LOG} unmuted ongoing playback (user gesture)`)
+    return true
+  }
+  configureIframe(player)
+  startAudiblePlayback(player)
+  return true
+}
+
 /** Call synchronously inside touch/click handlers (required on Android Chrome). */
 export function kickPlaybackFromUserGesture() {
   const YT = window.YT
@@ -110,12 +137,14 @@ export function kickPlaybackFromUserGesture() {
   }
 
   try {
-    configureIframe(sharedPlayer)
-    startAudiblePlayback(sharedPlayer)
-    audibleConfirmed = true
-    removeGestureUnlockListeners()
-    emitSync({ playing: true, audible: true, loading: false, volume: 70 })
-    console.info(`${LOG} playback kicked from user gesture`)
+    startOrResumeAudiblePlayback(sharedPlayer, YT)
+    window.setTimeout(() => {
+      if (isAudiblePlayback(sharedPlayer, YT)) {
+        audibleConfirmed = true
+        removeGestureUnlockListeners()
+        emitSync({ playing: true, audible: true, loading: false, volume: 70 })
+      }
+    }, 200)
     return true
   } catch (err) {
     console.error(`${LOG} gesture kick failed`, err)
@@ -123,21 +152,9 @@ export function kickPlaybackFromUserGesture() {
   }
 }
 
-function startAudiblePlayback(player) {
-  player.unMute()
-  player.setVolume(70)
-  player.playVideo()
-}
-
 let gestureHandlerRef = null
 let pendingGestureKick = false
-const GESTURE_EVENTS = [
-  'touchstart',
-  'touchend',
-  'pointerdown',
-  'click',
-  'keydown',
-]
+const GESTURE_UNLOCK_EVENTS = ['touchstart', 'touchend', 'pointerdown', 'keydown']
 
 function isAndroidDevice() {
   if (typeof navigator === 'undefined') return false
@@ -146,7 +163,7 @@ function isAndroidDevice() {
 
 function removeGestureUnlockListeners() {
   if (!gestureHandlerRef) return
-  GESTURE_EVENTS.forEach((ev) => {
+  GESTURE_UNLOCK_EVENTS.forEach((ev) => {
     window.removeEventListener(ev, gestureHandlerRef, true)
   })
   gestureHandlerRef = null
@@ -156,20 +173,55 @@ function removeGestureUnlockListeners() {
 function attachGestureUnlock(player, YT) {
   if (gestureUnlockAttached || audibleConfirmed) return
   gestureUnlockAttached = true
-  console.info(`${LOG} autoplay blocked — will start on first site interaction`)
+  console.info(`${LOG} autoplay blocked — will unmute on first site interaction`)
 
   gestureHandlerRef = () => {
     if (!sharedPlayer || audibleConfirmed) {
       removeGestureUnlockListeners()
       return
     }
+    const state = getPlayerStateSafe(sharedPlayer)
+    if (isPlayingState(state, YT) && !sharedPlayer.isMuted?.()) {
+      removeGestureUnlockListeners()
+      return
+    }
     kickPlaybackFromUserGesture()
   }
 
-  GESTURE_EVENTS.forEach((ev) => {
-    const passive = ev !== 'touchstart' && ev !== 'touchend'
-    window.addEventListener(ev, gestureHandlerRef, { capture: true, passive })
+  GESTURE_UNLOCK_EVENTS.forEach((ev) => {
+    window.addEventListener(ev, gestureHandlerRef, { capture: true, passive: true })
   })
+}
+
+function beginExperiencePlayback() {
+  const YT = window.YT
+  if (!sharedPlayer || !sharedReady || !YT) {
+    pendingAutoplayForExperience = true
+    return
+  }
+  pendingAutoplayForExperience = false
+  if (!autoplayRoutineStarted) {
+    runAutoplayRoutine(sharedPlayer, YT)
+    return
+  }
+  const state = getPlayerStateSafe(sharedPlayer)
+  if (!isPlayingState(state, YT)) {
+    try {
+      startAudiblePlayback(sharedPlayer)
+      emitSync({ playing: true, loading: false })
+    } catch {
+      /* ignore */
+    }
+  }
+}
+
+/** Call when the home page is shown (after preloader + paint). */
+export function notifyExperienceStarted() {
+  if (experiencePlaybackScheduled) return
+  experiencePlaybackScheduled = true
+  experienceStarted = true
+  console.info(`${LOG} home visible — auto-starting music`)
+  beginExperiencePlayback()
 }
 
 async function runAutoplayRoutine(player, YT) {
@@ -178,24 +230,10 @@ async function runAutoplayRoutine(player, YT) {
 
   const onAndroid = isAndroidDevice()
   console.info(
-    `${LOG} player ready — attempting autoplay (android=${onAndroid})`,
+    `${LOG} attempting autoplay (android=${onAndroid})`,
   )
 
   try {
-    if (onAndroid) {
-      player.mute()
-      player.setVolume(70)
-      player.playVideo()
-      await wait(500)
-      const mutedState = getPlayerStateSafe(player)
-      if (isPlayingState(mutedState, YT)) {
-        console.info(`${LOG} Android: muted playback started (needs tap for sound)`)
-        emitSync({ playing: true, audible: false, loading: false })
-      }
-      attachGestureUnlock(player, YT)
-      return
-    }
-
     startAudiblePlayback(player)
     await wait(900)
 
@@ -208,17 +246,20 @@ async function runAutoplayRoutine(player, YT) {
 
     const state = getPlayerStateSafe(player)
     console.warn(
-      `${LOG} audible autoplay not confirmed after playVideo() (state=${state}) — trying muted autoplay`,
+      `${LOG} audible autoplay not confirmed (state=${state}) — trying muted autoplay`,
     )
 
     player.mute()
+    player.setVolume(70)
     player.playVideo()
-    await wait(600)
+    await wait(onAndroid ? 700 : 600)
 
     const mutedState = getPlayerStateSafe(player)
     const mutedPlaying = isPlayingState(mutedState, YT)
     if (mutedPlaying) {
-      console.info(`${LOG} muted autoplay started (waiting for user gesture for sound)`)
+      console.info(
+        `${LOG} muted autoplay started${onAndroid ? ' (Android)' : ''} — waiting for gesture for sound if needed`,
+      )
       emitSync({ playing: true, audible: false, loading: false })
     } else {
       console.warn(`${LOG} muted autoplay did not start (state=${mutedState})`)
@@ -289,10 +330,10 @@ export function useYouTubePlayer() {
           const state = getPlayerStateSafe(sharedPlayer)
           setPlaying(isPlayingState(state, YT))
           setAudible(isAudiblePlayback(sharedPlayer, YT))
-          if (!audibleConfirmed && !autoplayRoutineStarted) {
-            runAutoplayRoutine(sharedPlayer, YT)
-          } else if (!audibleConfirmed && !gestureUnlockAttached) {
-            attachGestureUnlock(sharedPlayer, YT)
+          if (experienceStarted) {
+            beginExperiencePlayback()
+          } else {
+            pendingAutoplayForExperience = true
           }
           return
         }
@@ -315,7 +356,7 @@ export function useYouTubePlayer() {
           width: '200',
           height: '200',
           playerVars: {
-            autoplay: 1,
+            autoplay: 0,
             controls: 0,
             disablekb: 1,
             enablejsapi: 1,
@@ -337,8 +378,10 @@ export function useYouTubePlayer() {
               if (pendingGestureKick) {
                 pendingGestureKick = false
                 kickPlaybackFromUserGesture()
-              } else if (!autoplayRoutineStarted) {
-                runAutoplayRoutine(event.target, YT)
+              } else if (experienceStarted) {
+                beginExperiencePlayback()
+              } else {
+                pendingAutoplayForExperience = true
               }
 
               if (!cancelled && subscribed.current) {

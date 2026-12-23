@@ -29,6 +29,8 @@ export const birthdayMessage = {
     'Wishing you happiness, success, good health and many more beautiful memories.',
     'Have an amazing birthday!',
   ],
+  signOff: 'With lots of good wishes,',
+  signature: 'Your Friend Dhruvi❤️',
   highlightWords: [
     'memories',
     'unexpected adventures',

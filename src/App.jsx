@@ -1,5 +1,5 @@
 import { AnimatePresence } from 'framer-motion'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import BirthdayCake from './components/BirthdayCake'
 import BirthdayGiftMessage from './components/BirthdayGiftMessage'
 import BirthdayMessage from './components/BirthdayMessage'
@@ -13,6 +13,7 @@ import Navbar from './components/Navbar'
 import PartyMessage from './components/PartyMessage'
 import Preloader from './components/Preloader'
 import { JourneyProvider, useJourney } from './context/JourneyContext'
+import { notifyExperienceStarted } from './hooks/useYouTubePlayer'
 
 function ExperienceContent() {
   const { isSectionUnlocked } = useJourney()
@@ -52,12 +53,24 @@ function ExperienceContent() {
 function App() {
   const [loading, setLoading] = useState(true)
 
+  const finishPreloader = () => {
+    setLoading(false)
+  }
+
+  useEffect(() => {
+    if (loading) return undefined
+    const id = requestAnimationFrame(() => {
+      requestAnimationFrame(() => notifyExperienceStarted())
+    })
+    return () => cancelAnimationFrame(id)
+  }, [loading])
+
   return (
     <>
       <MusicPlayer showFloatingControls={!loading} />
 
       <AnimatePresence mode="wait">
-        {loading && <Preloader key="preloader" onComplete={() => setLoading(false)} />}
+        {loading && <Preloader key="preloader" onComplete={finishPreloader} />}
       </AnimatePresence>
 
       {!loading && (

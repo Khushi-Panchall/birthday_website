@@ -194,10 +194,10 @@ export default function BirthdayMessage() {
             }}
           >
             <p className="text-sm text-text-secondary italic sm:text-base">
-              With lots of good wishes,
+              {birthdayMessage.signOff}
             </p>
             <p className="font-display mt-3 text-lg text-gold-light md:text-xl">
-              Your Friend ❤️
+              {birthdayMessage.signature}
             </p>
           </motion.div>
         </motion.article>

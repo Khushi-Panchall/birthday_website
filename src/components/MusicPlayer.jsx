@@ -62,7 +62,12 @@ export default function MusicPlayer({ showFloatingControls = true }) {
       return
     }
     if (!ready) return
-    if (!audible) {
+    if (playing && !audible) {
+      kickPlaybackFromUserGesture()
+      setMuted(false)
+      return
+    }
+    if (!playing) {
       kickPlaybackFromUserGesture()
       setMuted(false)
       return

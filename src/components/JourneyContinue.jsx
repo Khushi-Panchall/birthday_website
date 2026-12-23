@@ -1,7 +1,6 @@
 import { motion } from 'framer-motion'
 import { ChevronRight } from 'lucide-react'
 import { useJourney } from '../context/JourneyContext'
-import { onMusicTouchStart } from '../utils/bindMusicGesture'
 
 export default function JourneyContinue({
   sectionId,
@@ -24,7 +23,6 @@ export default function JourneyContinue({
       <motion.button
         type="button"
         className="btn-premium gap-2"
-        onTouchStart={onMusicTouchStart}
         onClick={() => advanceFromSection(sectionId)}
         whileHover={{ scale: 1.02 }}
         whileTap={{ scale: 0.98 }}
