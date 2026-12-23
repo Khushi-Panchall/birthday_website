@@ -114,10 +114,10 @@ export default function MusicPlayer({ showFloatingControls = true }) {
               animate={{ opacity: 1, y: 0 }}
               onTouchStart={onMusicTouchStart}
               onClick={handleMainClick}
-              className="glass-card mb-1 max-w-[11rem] rounded-full px-3 py-2 text-left sm:max-w-none"
+              className="glass-card mb-1 max-w-[12rem] rounded-full px-3 py-2.5 text-left sm:max-w-none"
             >
               <span className="text-[10px] font-semibold tracking-wide text-gold uppercase">
-                Tap for music 🎵
+                {playing ? 'Tap for sound 🎵' : 'Tap for music 🎵'}
               </span>
             </motion.button>
           )}

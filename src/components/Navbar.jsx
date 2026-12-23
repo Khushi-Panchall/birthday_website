@@ -79,7 +79,7 @@ export default function Navbar() {
         scrolled ? 'bg-bg-primary/92 shadow-lg shadow-black/50 backdrop-blur-md' : 'bg-transparent'
       }`}
     >
-      <nav className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 md:px-6">
+      <nav className="mx-auto flex max-w-6xl items-center justify-between px-3 py-2.5 sm:px-4 sm:py-3 md:px-6">
         <button
           type="button"
           onClick={handleLogo}

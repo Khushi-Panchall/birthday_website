@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { youtubeMusic } from '../data/birthdayData'
+import {
+  isAndroidDevice,
+  isIOSDevice,
+  isMobileBrowser,
+} from '../utils/device'
 
 export const YOUTUBE_MOUNT_ID = 'yt-birthday-player'
 
@@ -156,11 +161,6 @@ let gestureHandlerRef = null
 let pendingGestureKick = false
 const GESTURE_UNLOCK_EVENTS = ['touchstart', 'touchend', 'pointerdown', 'keydown']
 
-function isAndroidDevice() {
-  if (typeof navigator === 'undefined') return false
-  return /Android/i.test(navigator.userAgent)
-}
-
 function removeGestureUnlockListeners() {
   if (!gestureHandlerRef) return
   GESTURE_UNLOCK_EVENTS.forEach((ev) => {
@@ -228,20 +228,34 @@ async function runAutoplayRoutine(player, YT) {
   if (autoplayRoutineStarted) return
   autoplayRoutineStarted = true
 
+  const mobile = isMobileBrowser()
+  const onIos = isIOSDevice()
   const onAndroid = isAndroidDevice()
   console.info(
-    `${LOG} attempting autoplay (android=${onAndroid})`,
+    `${LOG} attempting autoplay (mobile=${mobile}, ios=${onIos}, android=${onAndroid})`,
   )
 
   try {
-    startAudiblePlayback(player)
-    await wait(900)
+    configureIframe(player)
 
-    if (isAudiblePlayback(player, YT)) {
-      audibleConfirmed = true
-      console.info(`${LOG} autoplay success (audible)`)
-      emitSync({ playing: true, audible: true, loading: false, volume: 70 })
-      return
+    if (!mobile) {
+      startAudiblePlayback(player)
+      await wait(900)
+      if (isAudiblePlayback(player, YT)) {
+        audibleConfirmed = true
+        console.info(`${LOG} autoplay success (audible)`)
+        emitSync({ playing: true, audible: true, loading: false, volume: 70 })
+        return
+      }
+    } else {
+      startAudiblePlayback(player)
+      await wait(onIos ? 450 : 500)
+      if (isAudiblePlayback(player, YT)) {
+        audibleConfirmed = true
+        console.info(`${LOG} mobile autoplay success (audible)`)
+        emitSync({ playing: true, audible: true, loading: false, volume: 70 })
+        return
+      }
     }
 
     const state = getPlayerStateSafe(player)
@@ -252,7 +266,7 @@ async function runAutoplayRoutine(player, YT) {
     player.mute()
     player.setVolume(70)
     player.playVideo()
-    await wait(onAndroid ? 700 : 600)
+    await wait(onIos ? 900 : onAndroid ? 750 : 600)
 
     const mutedState = getPlayerStateSafe(player)
     const mutedPlaying = isPlayingState(mutedState, YT)

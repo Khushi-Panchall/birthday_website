@@ -190,6 +190,7 @@ export function JourneyProvider({ children }) {
 
   useEffect(() => {
     const lockHome = () => maxUnlockedRef.current === 0
+    const touch = { y: 0, tracking: false }
 
     const onWheel = (e) => {
       if (lockHome()) {
@@ -200,8 +201,27 @@ export function JourneyProvider({ children }) {
       if (window.scrollY >= maxY - 2 && e.deltaY > 0) e.preventDefault()
     }
 
+    const onTouchStart = (e) => {
+      if (e.touches.length !== 1) return
+      touch.y = e.touches[0].clientY
+      touch.tracking = true
+    }
+
+    const onTouchEnd = () => {
+      touch.tracking = false
+    }
+
     const onTouchMove = (e) => {
-      if (lockHome()) e.preventDefault()
+      if (lockHome()) {
+        e.preventDefault()
+        return
+      }
+      if (!touch.tracking || e.touches.length !== 1) return
+      const maxY = getMaxScrollY(maxUnlockedRef.current, finalRevealedRef.current)
+      const deltaY = touch.y - e.touches[0].clientY
+      if (deltaY > 0 && window.scrollY >= maxY - 6) {
+        e.preventDefault()
+      }
     }
 
     const onKeyDown = (e) => {
@@ -225,15 +245,21 @@ export function JourneyProvider({ children }) {
     }
 
     window.addEventListener('wheel', onWheel, { passive: false })
+    window.addEventListener('touchstart', onTouchStart, { passive: true })
     window.addEventListener('touchmove', onTouchMove, { passive: false })
+    window.addEventListener('touchend', onTouchEnd, { passive: true })
+    window.addEventListener('touchcancel', onTouchEnd, { passive: true })
     window.addEventListener('keydown', onKeyDown)
     window.addEventListener('scroll', clamp, { passive: true })
 
+    const root = document.documentElement
     if (maxUnlockedStep === 0) {
-      document.documentElement.style.overflow = 'hidden'
+      root.classList.add('journey-home-locked')
+      root.style.overflow = 'hidden'
       document.body.style.overflow = 'hidden'
     } else {
-      document.documentElement.style.overflow = ''
+      root.classList.remove('journey-home-locked')
+      root.style.overflow = ''
       document.body.style.overflow = ''
     }
 
@@ -241,9 +267,13 @@ export function JourneyProvider({ children }) {
 
     return () => {
       window.removeEventListener('wheel', onWheel)
+      window.removeEventListener('touchstart', onTouchStart)
       window.removeEventListener('touchmove', onTouchMove)
+      window.removeEventListener('touchend', onTouchEnd)
+      window.removeEventListener('touchcancel', onTouchEnd)
       window.removeEventListener('keydown', onKeyDown)
       window.removeEventListener('scroll', clamp)
+      document.documentElement.classList.remove('journey-home-locked')
       document.documentElement.style.overflow = ''
       document.body.style.overflow = ''
     }

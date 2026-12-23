@@ -135,12 +135,12 @@ export default function BirthdayMessage() {
         </motion.div>
       </motion.div>
 
-      <div className="relative z-10 mx-auto max-w-2xl px-3 sm:px-4">
+      <div className="relative z-10 mx-auto max-w-2xl px-2 sm:px-4">
         <LetterParticles />
 
         <motion.article
           ref={letterRef}
-          className="relative mx-auto rounded-sm border border-gold/30 bg-[#121212] px-6 py-10 shadow-[0_20px_60px_rgba(0,0,0,0.55),0_0_48px_rgba(212,175,55,0.08)] sm:px-10 sm:py-12 md:px-12 md:py-14"
+          className="relative mx-auto rounded-sm border border-gold/30 bg-[#121212] px-4 py-8 shadow-[0_20px_60px_rgba(0,0,0,0.55),0_0_48px_rgba(212,175,55,0.08)] min-[400px]:px-6 min-[400px]:py-10 sm:px-10 sm:py-12 md:px-12 md:py-14"
           initial={{ opacity: 0, y: 36, scale: 0.98 }}
           whileInView={{ opacity: 1, y: 0, scale: 1 }}
           viewport={{ once: true, margin: '-60px' }}

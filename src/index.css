@@ -19,6 +19,20 @@
 
 html {
   scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
+  overscroll-behavior-y: none;
+}
+
+html.journey-home-locked,
+html.journey-home-locked body {
+  overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: none;
+  position: fixed;
+  width: 100%;
+  height: 100%;
+  left: 0;
+  right: 0;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -84,6 +98,17 @@ body {
   width: 200px;
   height: 200px;
   clip-path: inset(75%);
+  transform: translateZ(0);
+}
+
+@supports (-webkit-touch-callout: none) {
+  .music-floating-controls {
+    bottom: max(1.5rem, env(safe-area-inset-bottom, 0));
+  }
+
+  .glass-card {
+    -webkit-backdrop-filter: blur(12px);
+  }
 }
 
 .btn-premium {
