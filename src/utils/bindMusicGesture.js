@@ -1,6 +1,6 @@
 import { kickPlaybackFromUserGesture } from '../hooks/useYouTubePlayer'
 
-/** Unmute/resume only when autoplay was muted — does not restart playback. */
+/** First tap anywhere (or play control): unmute/resume without restarting. */
 export function onMusicTouchStart() {
   kickPlaybackFromUserGesture()
 }

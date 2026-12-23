@@ -59,10 +59,19 @@ function App() {
 
   useEffect(() => {
     if (loading) return undefined
+    let cancelled = false
+    const startMusic = () => {
+      if (!cancelled) notifyExperienceStarted()
+    }
     const id = requestAnimationFrame(() => {
-      requestAnimationFrame(() => notifyExperienceStarted())
+      requestAnimationFrame(startMusic)
     })
-    return () => cancelAnimationFrame(id)
+    const retry = window.setTimeout(startMusic, 800)
+    return () => {
+      cancelled = true
+      cancelAnimationFrame(id)
+      window.clearTimeout(retry)
+    }
   }, [loading])
 
   return (

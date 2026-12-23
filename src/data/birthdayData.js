@@ -13,7 +13,7 @@ export const siteConfig = {
 
 export const youtubeMusic = {
   videoId: 'US8L3VnZXTg',
-  watchUrl: 'https://youtube.com/shorts/US8L3VnZXTg?si=yK2pE93s_Mxk8qvC',
+  watchUrl: 'https://www.youtube.com/watch?v=US8L3VnZXTg',
   embedUrl: 'https://www.youtube.com/embed/US8L3VnZXTg',
 }
 

@@ -94,8 +94,9 @@ export default function MusicPlayer({ showFloatingControls = true }) {
   return (
     <>
       <div
-        className="yt-player-mount pointer-events-none fixed bottom-0 left-0 z-0 overflow-hidden opacity-[0.02]"
+        className="yt-player-mount pointer-events-none fixed bottom-0 left-0 z-0 overflow-hidden"
         aria-hidden
+        allow="autoplay; encrypted-media"
       >
         <div id={YOUTUBE_MOUNT_ID} title="YouTube background player" />
       </div>
@@ -107,22 +108,7 @@ export default function MusicPlayer({ showFloatingControls = true }) {
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.6 }}
         >
-          {ready && !audible && !embedFailed && (
-            <motion.button
-              type="button"
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              onTouchStart={onMusicTouchStart}
-              onClick={handleMainClick}
-              className="glass-card mb-1 max-w-[12rem] rounded-full px-3 py-2.5 text-left sm:max-w-none"
-            >
-              <span className="text-[10px] font-semibold tracking-wide text-gold uppercase">
-                {playing ? 'Tap for sound 🎵' : 'Tap for music 🎵'}
-              </span>
-            </motion.button>
-          )}
-
-          {playing && audible && !embedFailed && (
+          {playing && !embedFailed && (
             <motion.div
               initial={{ opacity: 0, x: 8 }}
               animate={{ opacity: 1, x: 0 }}

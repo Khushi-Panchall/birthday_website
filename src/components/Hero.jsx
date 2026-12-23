@@ -1,7 +1,6 @@
 import { motion } from 'framer-motion'
 import { siteConfig } from '../data/birthdayData'
 import { useJourney } from '../context/JourneyContext'
-import { onMusicTouchStart } from '../utils/bindMusicGesture'
 import ParticleBackground from './ParticleBackground'
 
 export default function Hero() {
@@ -21,7 +20,6 @@ export default function Hero() {
         initial={{ opacity: 0, y: 30 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.8, delay: 0.2 }}
-        onTouchStart={onMusicTouchStart}
       >
         <p className="text-[10px] tracking-[0.4em] text-gold/80 uppercase sm:text-xs">
           {siteConfig.projectName}
