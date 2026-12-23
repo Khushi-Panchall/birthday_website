@@ -540,11 +540,7 @@ function createPlayerOnce(YT) {
     const mobileAtInit = isMobileBrowser()
     playerCreating = true
 
-    if (youtubeMusic.videoId !== 'US8L3VnZXTg') {
-      logWarn('unexpected videoId', youtubeMusic.videoId)
-    }
-
-    log('create player', youtubeMusic.videoId)
+    log('create player', youtubeMusic.videoId, youtubeMusic.embedUrl)
 
     if (el.querySelector('iframe') && !sharedReady) {
       log('clearing orphan iframe (HMR reset)')
