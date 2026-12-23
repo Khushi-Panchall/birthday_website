@@ -75,6 +75,8 @@ function resetSingletonPlayerState() {
   playerCreating = false
   autoplayRoutineStarted = false
   autoplayAttemptFinished = false
+  autoplayRetriesScheduled = false
+  clearAutoplayRetryTimers()
 }
 
 export function pausePlayback() {
@@ -447,22 +449,51 @@ export function notifyExperienceStarted() {
   void startMusicWhenHomeVisible()
 }
 
+async function prepareMobileVideo(player, YT) {
+  if (!player || !YT || !isMobileBrowser()) return
+  try {
+    configureIframe(player)
+    const state = getPlayerStateSafe(player)
+    const needsLoad =
+      state === -1 ||
+      state === YT.PlayerState.UNSTARTED ||
+      state === YT.PlayerState.CUED ||
+      state === YT.PlayerState.ENDED
+    if (needsLoad) {
+      log('mobile loadVideoById', youtubeMusic.videoId)
+      player.loadVideoById({
+        videoId: youtubeMusic.videoId,
+        startSeconds: 0,
+      })
+      await wait(isAndroidDevice() ? 550 : 400)
+    }
+  } catch (err) {
+    logWarn('prepareMobileVideo', err)
+  }
+}
+
 async function runMutedAutoplay(player, YT) {
   if (userPausedByUser) return false
   try {
     if (!player || !YT) return false
+    await prepareMobileVideo(player, YT)
     configureIframe(player)
     player.mute()
     player.setVolume(70)
     requestPlayVideo(player, 'muted autoplay')
-    const delay = isIOSDevice() ? 1100 : isAndroidDevice() ? 1300 : 700
+    const delay = isIOSDevice() ? 1100 : isAndroidDevice() ? 1600 : 700
     await wait(delay)
     if (refreshPlayerSync()) {
       log('muted autoplay active')
       return true
     }
     requestPlayVideo(player, 'muted autoplay retry', { urgent: true })
-    await wait(500)
+    await wait(isAndroidDevice() ? 700 : 500)
+    if (refreshPlayerSync()) return true
+    if (isAndroidDevice()) {
+      requestPlayVideo(player, 'android muted retry 2', { urgent: true })
+      await wait(800)
+    }
     return refreshPlayerSync()
   } catch (err) {
     logWarn('muted autoplay failed', err)
@@ -769,6 +800,10 @@ async function attemptStartPlayback(reason) {
   log('attemptStartPlayback:', reason)
 
   if (isAndroidDevice() || isIOSDevice()) {
+    log('mobile playback path', {
+      android: isAndroidDevice(),
+      reason,
+    })
     if (isLivePlayerPlaying()) {
       refreshPlayerSync()
       autoplayAttemptFinished = true
@@ -777,9 +812,16 @@ async function attemptStartPlayback(reason) {
     }
     autoplayRoutineStarted = true
     const ok = await runMutedAutoplay(sharedPlayer, YT)
-    autoplayAttemptFinished = ok
-    if (ok && !audibleConfirmed) attachGestureUnlock(sharedPlayer, YT)
-    return ok
+    autoplayAttemptFinished = isLivePlayerPlaying()
+    if (isLivePlayerPlaying() && !audibleConfirmed) {
+      attachGestureUnlock(sharedPlayer, YT)
+      log(
+        isAndroidDevice()
+          ? 'Android: muted playback running — tap music button for sound'
+          : 'muted playback running — tap music button for sound',
+      )
+    }
+    return ok || isLivePlayerPlaying()
   }
 
   if (isLivePlayerPlaying()) {
@@ -836,9 +878,11 @@ function scheduleAutoplayRetries() {
   if (autoplayRetriesScheduled) return
   autoplayRetriesScheduled = true
 
-  const retryDelays = isMobileBrowser()
-    ? [1500, 4000]
-    : [400, 1200, 2800]
+  const retryDelays = isAndroidDevice()
+    ? [900, 2200, 5000]
+    : isIOSDevice()
+      ? [1500, 4000]
+      : [400, 1200, 2800]
   retryDelays.forEach((ms) => {
     const id = window.setTimeout(async () => {
       if (userPausedByUser || autoplayAttemptFinished) return
