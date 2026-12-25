@@ -103,9 +103,7 @@ export default function BirthdayCake({ resetKey }) {
             <div className="mx-auto h-1 w-3/4 bg-gradient-to-r from-transparent via-gold/60 to-transparent" />
           </div>
 
-          <div className="w-72 rounded-b-xl bg-gradient-to-b from-[#0f0e0c] to-[#050505] py-6 shadow-2xl ring-1 ring-gold/35 sm:w-80">
-            <p className="font-display text-xs tracking-[0.4em] text-gold/80">28</p>
-          </div>
+          <div className="w-72 rounded-b-xl bg-gradient-to-b from-[#0f0e0c] to-[#050505] py-4 shadow-2xl ring-1 ring-gold/35 sm:w-80" />
 
           {particles && (
             <motion.div

@@ -21,10 +21,6 @@ export default function Hero() {
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.8, delay: 0.2 }}
       >
-        <p className="text-[10px] tracking-[0.4em] text-gold/80 uppercase sm:text-xs">
-          {siteConfig.projectName}
-        </p>
-
         <h1 className="font-display text-[2.35rem] leading-tight tracking-wide min-[400px]:text-5xl sm:text-6xl md:text-7xl lg:text-8xl">
           <span className="text-gold-gradient">HEY DHRUV!</span>
         </h1>
